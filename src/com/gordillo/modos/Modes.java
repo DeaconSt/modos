@@ -112,6 +112,18 @@ public class Modes {
         return "RAM libre: " + (mi.availMem >> 20) + " MB (+" + Math.max(0, (mi.availMem - antes) >> 20) + " MB)";
     }
 
+    /** Cierra los procesos de fondo de GBox y sus apps. Devuelve cuantos paquetes toco. */
+    public static int cerrarGbox(Context c) {
+        ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        int n = 0;
+        for (ApplicationInfo a : c.getPackageManager().getInstalledApplications(0)) {
+            if (a.packageName.startsWith("com.gbox.")) { am.killBackgroundProcesses(a.packageName); n++; }
+        }
+        return n;
+    }
+
+    public static boolean esGbox(String pkg) { return pkg != null && pkg.startsWith("com.gbox."); }
+
     public static long ramLibreMb(Context c) {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(mi);

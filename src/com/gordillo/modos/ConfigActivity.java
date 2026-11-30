@@ -64,6 +64,16 @@ public class ConfigActivity extends Activity {
         sw(bt, 0xFF00E676, "Aviso de carga", "Te avisa para desconectar el cargador", "aviso_carga");
         slider(bt, 0xFF00E676, "Limite de carga", "limite_carga", 80, 60, 100, v -> v + " %", 1);
 
+        int cg = 0xFFFFB300;
+        LinearLayout gb = tarjeta(R.drawable.ic_memory, cg, "GBox");
+        sw(gb, cg, "Cerrar GBox al salir", "30 s despues de dejar una app de GBox, cierra sus procesos de fondo", "cerrar_gbox");
+        boton(gb, cg, "Cerrar GBox ahora", v -> {
+            Modes.cerrarGbox(this);
+            android.widget.Toast.makeText(this, "GBox cerrado · RAM libre: " + Modes.ramLibreMb(this) + " MB",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
+        boton(gb, cg, "Restringir GBox en ajustes de Huawei", v -> abrirInicioApps());
+
         LinearLayout jg = tarjeta(R.drawable.ic_game, cj[1], "Mis juegos");
         jg.addView(Ui.texto(this, "Marca las apps que deben activar el modo juego automaticamente.", 13, Ui.TEXT_2, false), lp(dp(12)));
         EditText buscar = new EditText(this);
@@ -169,6 +179,32 @@ public class ConfigActivity extends Activity {
         fila.addView(s);
         fila.setOnClickListener(v -> s.toggle());
         card.addView(fila);
+    }
+
+    private void boton(LinearLayout card, int acento, String texto, View.OnClickListener l) {
+        TextView b = Ui.texto(this, texto, 15, acento, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(16), dp(14), dp(16), dp(14));
+        b.setBackground(Ui.superficie(this, (acento & 0x00FFFFFF) | 0x1F000000, 16, false));
+        b.setOnClickListener(l);
+        Ui.pulsable(b);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        card.addView(b, lp);
+    }
+
+    /** Abre "Inicio de aplicaciones" de Huawei; si no existe, la ficha de GBox en Ajustes. */
+    private void abrirInicioApps() {
+        android.widget.Toast.makeText(this,
+                "Busca GBox → Gestionar manualmente → desactiva \"Ejecucion en segundo plano\"",
+                android.widget.Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent().setClassName("com.huawei.systemmanager",
+                    "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"));
+        } catch (Exception e) {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:com.gbox.android")));
+        }
     }
 
     /** factor: lo que se guarda = valor del slider * factor */

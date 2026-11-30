@@ -110,9 +110,15 @@ public class MonitorService extends Service {
         getSystemService(NotificationManager.class).notify(ID_80, n);
     }
 
+    private long salioDeGbox = 0;   // momento en que se dejo de usar GBox (0 = no pendiente)
+
     private void revisarAppActual() {
         SharedPreferences p = Modes.prefs(this);
-        if (!p.getBoolean("auto_juego", true)) return;
+        // Cierre diferido de GBox: 30 s despues de salir, si no volviste
+        if (salioDeGbox > 0 && System.currentTimeMillis() - salioDeGbox > 30000) {
+            salioDeGbox = 0;
+            if (p.getBoolean("cerrar_gbox", true)) Modes.cerrarGbox(this);
+        }
         UsageStatsManager um = getSystemService(UsageStatsManager.class);
         long ahora = System.currentTimeMillis();
         UsageEvents ev = um.queryEvents(ahora - 10000, ahora);
@@ -123,8 +129,12 @@ public class MonitorService extends Service {
             if (e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) fg = e.getPackageName();
         }
         if (fg == null || fg.equals(ultimaApp)) return;
+        String anterior = ultimaApp;
         ultimaApp = fg;
-        if (fg.equals(getPackageName()) || fg.equals("com.android.systemui")) return;
+        if (fg.equals("com.android.systemui")) return;
+        if (Modes.esGbox(fg)) salioDeGbox = 0;
+        else if (Modes.esGbox(anterior)) salioDeGbox = System.currentTimeMillis();
+        if (fg.equals(getPackageName()) || !p.getBoolean("auto_juego", true)) return;
         boolean esJuego = Modes.juegos(this).contains(fg);
         String modo = Modes.actual(this);
         if (esJuego && !Modes.JUEGO.equals(modo)) {
