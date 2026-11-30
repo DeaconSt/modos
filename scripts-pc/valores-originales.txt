@@ -1,0 +1,8 @@
+﻿global window_animation_scale=1.0
+global transition_animation_scale=1.0
+global animator_duration_scale=null
+system screen_brightness=110
+system screen_brightness_mode=0
+system screen_off_timeout=2147483647
+global wifi_scan_always_enabled=1
+global ble_scan_always_enabled=1
