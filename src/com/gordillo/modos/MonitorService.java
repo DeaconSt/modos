@@ -50,6 +50,11 @@ public class MonitorService extends Service {
     private boolean primeraConsulta = true;
     private volatile int nivel = -1; private volatile float temp = 0; private volatile boolean cargando = false;
     private boolean avisado80 = false;
+    /** Contador de limites (hilo propio "limites"), solo con Funciones.LIMITES activa. */
+    private ContadorLimites contador;
+    private final SharedPreferences.OnSharedPreferenceChangeListener cambioFunciones = (sp, clave) -> {
+        if (Funciones.LIMITES.equals(clave)) sincronizarContador();
+    };
 
     private final BroadcastReceiver bateria = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -99,6 +104,17 @@ public class MonitorService extends Service {
         trabajo.post(() -> Diag.log(this, "SERVICIO", "onCreate version=" + BuildInfo.version(this) + " modo="
                 + Modes.actual(this) + " " + Funciones.estado(this) + " db_version=" + LimitesDb.version(this)));
         trabajo.post(tick);
+        try {
+            contador = new ContadorLimites(this);
+            Funciones.prefs(this).registerOnSharedPreferenceChangeListener(cambioFunciones);
+        } catch (Exception e) { Diag.error(this, "LIMITES", "no se pudo preparar el contador", e); }
+        sincronizarContador();
+    }
+
+    /** Arranca o para el contador segun el interruptor. Un fallo aqui no afecta a los modos. */
+    private void sincronizarContador() {
+        try { if (contador != null) contador.sincronizar(); }
+        catch (Exception e) { Diag.error(this, "LIMITES", "no se pudo sincronizar el contador", e); }
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) {
@@ -267,6 +283,10 @@ public class MonitorService extends Service {
         h.removeCallbacksAndMessages(null);
         trabajo.removeCallbacksAndMessages(null);
         hilo.quitSafely();
+        try {
+            Funciones.prefs(this).unregisterOnSharedPreferenceChangeListener(cambioFunciones);
+            if (contador != null) contador.detener();
+        } catch (Exception ignored) {}
         try { unregisterReceiver(bateria); } catch (Exception ignored) {}
         if (overlay != null) try { getSystemService(WindowManager.class).removeView(overlay); } catch (Exception ignored) {}
         super.onDestroy();

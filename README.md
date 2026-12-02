@@ -76,7 +76,18 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.ESTA
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.FUNCION -e f limites --ez on true
 ```
 
-`RESCATE` apaga el bloqueo y los límites; `ESTADO` escribe en el diagnóstico el modo, las funciones y la versión de la base. Solo los puede enviar el shell de ADB.
+`RESCATE` apaga el bloqueo y los límites; `ESTADO` escribe en el diagnóstico el modo, las funciones, la versión de la base y, desde la 3.3, los totales del contador. Solo los puede enviar el shell de ADB.
+
+### Contador de uso en modo observación (3.3, fase 2)
+
+Con `limites` activado, el servicio mide en un hilo propio (`limites`) el tiempo en primer plano de las apps observadas, sin ciclos ni bloqueo. Lee los eventos de uso del sistema cada 5 s y guarda en `limites.db` (versión 2), en una sola transacción, las sesiones cerradas, las abiertas y el cursor. Si el proceso muere, recupera el tiempo al volver; tras un reinicio, una sesión que quedó abierta se cierra en el último latido (cada 15 s).
+
+```powershell
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.OBSERVAR -e paquetes com.ejemplo.app,com.otra.app
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.ESTADO
+```
+
+`OBSERVAR` sustituye la lista (las apps nuevas cuentan desde ese momento; las quitadas conservan su historial). Cada sesión cerrada queda en el diagnóstico como `SESION` y `ESTADO` añade, por app, el tiempo de hoy, el total, el número de sesiones y la sesión abierta. Con `limites` apagado la app se comporta igual que la 3.2.
 
 ## Firma
 
