@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App sonda de la fase 0. Paquete distinto de Modos: no toca su codigo, datos ni permisos. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.gordillo.modos.sonda" android:versionCode="1" android:versionName="0.1-poc">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <application android:label="Modos Sonda" android:icon="@android:drawable/sym_def_app_icon"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".SondaActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".BloqueoActivity" android:exported="false"
+            android:excludeFromRecents="true" android:launchMode="singleTask"
+            android:taskAffinity="com.gordillo.modos.sonda.bloqueo" />
+        <service android:name=".SondaService" android:exported="false" />
+        <service android:name=".SondaA11y" android:exported="true" android:label="Modos Sonda"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/sonda_a11y" />
+        </service>
+        <receiver android:name=".Arranque" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Control por ADB. Solo puede enviarlo quien tenga WRITE_SECURE_SETTINGS (el shell de ADB). -->
+        <receiver android:name=".Control" android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="com.gordillo.modos.sonda.MARCA" />
+                <action android:name="com.gordillo.modos.sonda.RESCATE" />
+                <action android:name="com.gordillo.modos.sonda.BLOQUEO" />
+                <action android:name="com.gordillo.modos.sonda.A11Y_ON" />
+                <action android:name="com.gordillo.modos.sonda.A11Y_OFF" />
+                <action android:name="com.gordillo.modos.sonda.RETENCION" />
+                <action android:name="com.gordillo.modos.sonda.DIFERIDO" />
+                <action android:name="com.gordillo.modos.sonda.ESTADO" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

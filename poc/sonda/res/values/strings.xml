@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Sonda de pruebas de Modos: registra que app esta en pantalla y prueba el bloqueo. Solo para la fase 0.</string>
+</resources>
