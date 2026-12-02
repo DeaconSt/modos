@@ -1,0 +1,74 @@
+# Arquitectura de Modos (Android)
+
+Estado: v3.2 (fase 1B cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+
+## 1. Estructura
+
+```
+AndroidManifest.xml          paquete com.gordillo.modos, minSdk 26, targetSdk 29
+build.ps1                    pruebas del motor (sin android.jar) + APK firmado con debug.keystore
+src/com/gordillo/modos/      app Android
+engine/src/...engine/        motor de reglas en Java PURO (sin android.*), entra en el APK
+engine/test/...engine/       pruebas del motor (*Pruebas) y Ejecutor sin dependencias
+pruebas/regresion.ps1        regresión de los modos en la tablet por ADB
+pruebas/resultados/          resultados por versión
+poc/ (rama poc/fase0)        app sonda e informe de la fase 0
+scripts-pc/                  scripts ADB antiguos (modo juego/normal, restaurar)
+docs/                        esta documentación
+```
+
+## 2. Componentes actuales
+
+| Componente | Responsabilidad | Hilo |
+|---|---|---|
+| `Modes` | Aplica un modo (Settings, No molestar, rotación, liberar RAM), guarda `modo`. `aplicar()` es `synchronized` y **no** debe llamarse desde el hilo principal | quien llame |
+| `MonitorService` | Servicio en primer plano `START_STICKY`. Hilo de trabajo `monitor` cada 2 s: detecta la app visible (UsageEvents, ventana de 10 s), modo juego automático, cierre diferido de GBox. Hilo principal: superposición, notificación, batería | `monitor` + principal |
+| `ModeTile` | Botón del panel; aplica el modo en un hilo aparte | principal + hilo |
+| `MainActivity` / `ConfigActivity` / `Ui` | Interfaz (vistas creadas por código) | principal (+ hilos para aplicar) |
+| `BootReceiver` | `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` → arranca el servicio | principal |
+| `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
+| `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto | cualquiera |
+| `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `ESTADO` | principal |
+| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 1: tabla `meta`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
+| `engine.Intervalo` | `[inicio, fin)` con `recortar` y `solape` | — |
+
+## 3. Datos
+
+| Almacén | Contenido | Dueño |
+|---|---|---|
+| `SharedPreferences("modos")` | Modos, ajustes, lista `juegos`, `auto_activo`, `modo_antes_auto`, `gbox_salio`, `rot_prev` | Modos actuales. **No tocar desde lo nuevo** |
+| `SharedPreferences("funciones")` | Interruptores de funciones nuevas | `Funciones` |
+| `limites.db` | Todo lo del sistema de límites | `LimitesDb` |
+| Diagnóstico (almacenamiento externo de la app) | Registro de eventos | `Diag` |
+
+## 4. Arquitectura objetivo del sistema de límites
+
+```
+            UsageEvents (sistema)                    AccessibilityService (fase 5)
+                    │                                         │ ventanas, bloqueo inmediato
+                    ▼                                         ▼
+MonitorService ─▶ ContadorLimites (fase 2) ──▶ limites.db ◀── GuardianService
+ hilo "limites"     │  cursor + sesiones + latido (transacción)    │
+                    ▼                                         superposición de accesibilidad
+               engine/ (Java puro)                            + GLOBAL_ACTION_HOME
+               ReconstructorSesiones (fase 2)
+               MotorCiclos, Reglas (fases 3–4)
+```
+
+Principios:
+1. **El motor es puro y determinista.** Recibe eventos, configuración y tiempo; devuelve intervalos y transiciones. Todo lo Android (consultas, SQLite, reloj) queda fuera del motor y se le inyecta.
+2. **Un único escritor de estado** del sistema de límites (el hilo `limites` del servicio). La interfaz solo lee o propone cambios que el motor valida.
+3. **Retroactivo.** El contador reconstruye desde los eventos del sistema; si el proceso estuvo muerto, recupera el tiempo al volver.
+4. **Aislado de los modos:** hilo propio, `try/catch` en el perímetro (una excepción no capturada mataría el proceso y con él los modos), interruptor `Funciones.LIMITES`.
+5. **Arranque:** en la fase 5 el servicio de accesibilidad (que el sistema vincula al arrancar) arrancará el servicio en primer plano; `BootReceiver` queda de respaldo.
+6. **Bloqueo (fase 5):** `GLOBAL_ACTION_HOME` + superposición `TYPE_ACCESSIBILITY_OVERLAY` inmediata; la actividad de bloqueo es informativa (Android retrasa actividades 5 s tras pulsar Inicio).
+
+## 5. Particularidades de EMUI 10.1 comprobadas
+
+- `BOOT_COMPLETED` solo llega con *Inicio de aplicaciones → Gestionar manualmente* y los tres interruptores activados.
+- Tras actualizar la app, el botón del panel no se reconecta hasta reiniciar la tablet.
+- `adb install` falla (`INSTALL_FAILED_ABORTED: User rejected permissions`): instalar desde Descargas.
+- Forzar la detención borra la app de la lista de accesibilidad.
+- Al reiniciar no quedan `PAUSED` ni `DEVICE_SHUTDOWN` de la app abierta.
+- Retención de UsageEvents ≥ 10 días.
+- Detalle completo: [INFORME-fase0.md](INFORME-fase0.md) (la app sonda está en la rama `poc/fase0`).

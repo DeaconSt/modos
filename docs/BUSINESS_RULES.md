@@ -1,0 +1,97 @@
+# Reglas de negocio: apps restringidas, hábitos y ciclos
+
+Especificación normativa del motor (`engine/`). Es independiente de la plataforma: la futura app de iOS debe reproducir este comportamiento y los mismos casos de prueba.
+
+## 1. Entidades
+
+| Entidad | Campos |
+|---|---|
+| App restringida | paquete, límite de uso (ms), espera (ms), fecha de alta |
+| App de hábito | paquete |
+| Regla | (restringida, hábito, objetivo en ms) — una por pareja |
+| Ciclo (por app restringida) | estado `DISPONIBLE`/`BLOQUEADO`, inicio, consumo, instante de bloqueo, configuración congelada (límite, espera, reglas) |
+| Progreso | (ciclo, regla) → ms de hábito acumulados durante el bloqueo |
+
+## 2. Máquina de estados por app restringida
+
+```
+           consumo >= límite                     espera cumplida  O  todas las reglas cumplidas
+DISPONIBLE ─────────────────────▶ BLOQUEADO ──────────────────────────────────────────────▶ DISPONIBLE (ciclo nuevo)
+```
+
+1. **DISPONIBLE.** Cada intervalo en primer plano de la app suma a `consumo`. Salir y volver acumula.
+2. **Paso a BLOQUEADO.** Cuando `consumo` alcanza el límite. El instante de bloqueo es el **calculado** en que se cruzó el límite (inicio del intervalo + lo que faltaba), no el instante en que se detectó. Así el resultado es el mismo aunque el proceso estuviera muerto.
+3. **Uso por encima del límite** (antes de que se haga cumplir el bloqueo) no se arrastra al ciclo siguiente.
+4. **Desbloqueo** en cuanto ocurra lo primero:
+   - transcurre la espera desde el instante de bloqueo; o
+   - todas las reglas de esa app tienen `progreso >= objetivo` (si la app tiene al menos una regla).
+5. **Ciclo nuevo:** `consumo = 0`, progreso a 0, se aplica la configuración pendiente (si la hay) y se congela para este ciclo.
+
+Cada app tiene su propio ciclo. Nada de una app modifica el estado de otra.
+
+## 3. Hábitos
+
+- Solo cuentan los intervalos de la app de hábito **dentro de** `[bloqueadoEn, desbloqueo)` de cada app restringida (se recortan con `Intervalo.recortar`).
+- Un mismo intervalo de un hábito suma a **todas** las reglas que usan ese hábito y cuyas apps restringidas estén bloqueadas en ese momento.
+- Cada regla progresa por separado; no se compensan entre sí (30 min de lectura no cubren 15 de meditación).
+
+## 4. Configuración
+
+- La configuración "deseada" se edita en cualquier momento; cada ciclo trabaja con su **copia congelada**.
+- Todos los cambios se aplican al **siguiente ciclo** (decisión D4).
+- Durante un bloqueo **no** se puede quitar la app de la lista ni bajar o eliminar objetivos de sus reglas (aunque se aplicarían al siguiente ciclo, se rechazan para no crear la expectativa de evasión).
+- Una app no puede estar a la vez en restringidas y en hábitos: la validación lo rechaza.
+- Una app añadida a restringidas empieza su ciclo en el momento del alta; el uso anterior no cuenta (D5).
+
+## 5. Medición del tiempo en primer plano (resultados de la fase 0)
+
+- Se cuenta por **paquete**: está en primer plano mientras alguna de sus actividades esté en `ACTIVITY_RESUMED`.
+- Huecos `PAUSED(A)` → `RESUMED(B)` del mismo paquete menores de **1 s** no cortan la sesión (en EMUI son de 11–14 ms).
+- La sesión se cierra con `ACTIVITY_PAUSED`; `SCREEN_NON_INTERACTIVE` y `DEVICE_SHUTDOWN` cierran todo como respaldo.
+- Al reiniciar, EMUI **no** deja `PAUSED` ni `DEVICE_SHUTDOWN`: una sesión abierta se cierra en el **último latido propio** guardado (cada 15 s mientras haya una app observada en primer plano), nunca en `DEVICE_STARTUP`. Error máximo: 15 s.
+- Cursor de eventos con `>=` y descarte de duplicados en el borde (claves `ts|tipo|paquete|clase`). Cursor, sesiones abiertas y totales se guardan en **una transacción**.
+- Ventana flotante y pantalla dividida: si la app está visible, cuenta (D2). Pendiente de confirmar con la prueba E5.
+
+## 6. Reloj
+
+- Las esperas avanzan también con la tablet apagada (D3).
+- Dentro de un mismo arranque, la espera se mide con `elapsedRealtime` (monotónico). Entre arranques se usa el reloj de pared entre el último latido y el arranque, con la hora automática activada.
+- Un salto del reloj de pared no puede adelantar una espera más que el tiempo real transcurrido. Pendiente de validar con E8.
+
+## 7. Ejemplos de referencia (deben existir como pruebas del motor)
+
+**Configuración**
+
+| Restringida | Límite | Espera | Reglas |
+|---|---:|---:|---|
+| TikTok | 25 min | 4 h | Lectura 30 min, Meditación 15 min |
+| Instagram | 40 min | 3 h | Lectura 20 min, Ejercicio 25 min |
+
+**Casos mínimos**
+
+1. TikTok 10 + 15 min en dos sesiones → bloqueo exacto al minuto 25 del uso; Instagram sigue DISPONIBLE.
+2. TikTok bloqueado, sin hábitos → se desbloquea exactamente a las 4 h del bloqueo, con consumo 0.
+3. TikTok bloqueado; Lectura 30 min y Meditación 15 min → desbloqueo al completar la última, antes de las 4 h.
+4. TikTok e Instagram bloqueados; 20 min de Lectura → Instagram completa Lectura (20/20) y TikTok va 20/30; cada uno sigue con sus reglas.
+5. Lectura hecha **antes** del bloqueo no cuenta.
+6. Sesión de TikTok que cruza el límite: solo hasta el límite cuenta como consumo; el resto no pasa al ciclo siguiente.
+7. Intento de bajar el objetivo de Lectura durante el bloqueo → rechazado.
+8. Proceso muerto 10 min con TikTok abierto → al volver, el consumo y el instante de bloqueo son los mismos que sin interrupción.
+
+## 8. Decisiones
+
+| # | Decisión | Estado |
+|---|---|---|
+| D1 | Device Owner (suspender apps, impedir forzar detención/desinstalar) | **Pendiente**; se decide tras la fase 7. El bloqueo se diseña tras una interfaz para poder añadirlo |
+| D2 | Ventana flotante y pantalla dividida cuentan | Adoptada por defecto; confirmar con E5 |
+| D3 | La espera avanza con la tablet apagada | Adoptada por defecto |
+| D4 | Todos los cambios de configuración, al siguiente ciclo | Adoptada por defecto |
+| D5 | Una app nueva no cuenta uso anterior | Adoptada por defecto |
+| D6 | Un hábito con varias apps | Mejora posterior; hoy una app por hábito |
+| D7 | Sin acceso a uso o accesibilidad → fallar cerrado (restringidas bloqueadas) | Adoptada por defecto |
+| D8 | Sin desbloqueo de emergencia en la app; solo rescate por ADB | Adoptada por defecto |
+| D9 | No proteger los ajustes de Modos con accesibilidad | Adoptada por defecto |
+| D10 | Apps de GBox como restringidas | Fuera del alcance inicial (se ven como `com.gbox.android`) |
+| D11 | Aviso al quedar 2 min | Adoptada por defecto |
+
+"Adoptada por defecto" = recomendación aprobada junto con el plan; conviene confirmarla con el usuario antes de la fase 3.
