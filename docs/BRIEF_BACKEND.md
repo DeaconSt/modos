@@ -9,7 +9,7 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 ## Dónde estamos
 
 - Fases 0, 1A, 1B, 2 y 3 terminadas y probadas en la tablet (v3.4 instalada, con `limites` activo, TikTok observado y sin apps restringidas). D2–D11 confirmadas.
-- Última rama: **`fase-3/ciclos`** (sale de `fase-2/contador`; se trabajó en la copia `C:eposmodos-tablet-fase3` con `git worktree`). Las ramas anteriores están en GitHub (`origin`, repo privado `DeaconSt/modos-tablet`). Nada fusionado con `main`.
+- Última rama: **`fase-3/ciclos`** (sale de `fase-2/contador`; se trabajó en la copia `C:\repos\modos-tablet-fase3` con `git worktree`). Las ramas anteriores están en GitHub (`origin`, repo privado `DeaconSt/modos-tablet`). Nada fusionado con `main`.
 - Respaldo de la versión original: `C:\repos\modos-tablet-respaldo` y etiqueta `v3.0-base`.
 - La app sonda de la fase 0 (`com.gordillo.modos.sonda`) sigue instalada en la tablet con accesibilidad activa y bloqueo apagado, registrando como referencia. Su código está en la rama `poc/fase0`.
 
