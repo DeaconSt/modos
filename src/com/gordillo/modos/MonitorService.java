@@ -21,7 +21,6 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -76,7 +75,7 @@ public class MonitorService extends Service {
             try {
                 revisarAppActual();
             } catch (Exception e) {
-                Log.w(Modes.TAG, "fallo revisando la app visible", e);
+                Diag.error(MonitorService.this, "SERVICIO", "fallo revisando la app visible", e);
             } finally {
                 h.post(actualizarOverlay);
                 trabajo.postDelayed(this, 2000);
@@ -96,10 +95,14 @@ public class MonitorService extends Service {
         hilo = new HandlerThread("monitor");
         hilo.start();
         trabajo = new Handler(hilo.getLooper());
+        // Estado al arrancar; abre (y crea si falta) limites.db fuera del hilo principal
+        trabajo.post(() -> Diag.log(this, "SERVICIO", "onCreate version=" + BuildInfo.version(this) + " modo="
+                + Modes.actual(this) + " " + Funciones.estado(this) + " db_version=" + LimitesDb.version(this)));
         trabajo.post(tick);
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) {
+        if (i == null) Diag.log(this, "SERVICIO", "reiniciado por el sistema (START_STICKY)");
         startForeground(ID_FG, notificacion());
         // startForeground no siempre refresca el texto de una notificacion ya visible: se publica de nuevo
         actualizarNotificacion();
@@ -141,7 +144,7 @@ public class MonitorService extends Service {
         if (salioDeGbox > 0 && desde > 30000) {
             p.edit().remove("gbox_salio").apply();
             // Si el aviso es muy viejo (el servicio estuvo parado), se descarta en vez de cerrar GBox a destiempo
-            if (desde < 600000 && p.getBoolean("cerrar_gbox", true)) Modes.cerrarGbox(this);
+            if (desde < 600000 && p.getBoolean("cerrar_gbox", true)) Diag.log(this, "GBOX", "cerrados " + Modes.cerrarGbox(this) + " paquetes");
         }
         UsageStatsManager um = getSystemService(UsageStatsManager.class);
         long ahora = System.currentTimeMillis();
@@ -166,9 +169,11 @@ public class MonitorService extends Service {
         String modo = Modes.actual(this);
         if (esJuego && !Modes.JUEGO.equals(modo)) {
             p.edit().putString("modo_antes_auto", modo).apply();
+            Diag.log(this, "AUTO", "juego por " + fg);
             Modes.aplicar(this, Modes.JUEGO);
             p.edit().putBoolean(Modes.AUTO_ACTIVO, true).apply();
         } else if (!esJuego && p.getBoolean(Modes.AUTO_ACTIVO, false) && Modes.JUEGO.equals(modo)) {
+            Diag.log(this, "AUTO", "vuelta por " + fg);
             Modes.aplicar(this, p.getString("modo_antes_auto", Modes.AHORRO));   // tambien borra AUTO_ACTIVO
         }
     }
@@ -234,7 +239,7 @@ public class MonitorService extends Service {
             getSystemService(WindowManager.class).addView(overlay, lp);
             overlay.setScaleX(0.8f); overlay.setScaleY(0.8f); overlay.setAlpha(0f);
             overlay.animate().scaleX(1f).scaleY(1f).alpha(0.92f).setDuration(220).start();
-        } catch (Exception ex) { overlay = null; Log.w(Modes.TAG, "no se pudo mostrar la superposicion", ex); }
+        } catch (Exception ex) { overlay = null; Diag.error(this, "SERVICIO", "no se pudo mostrar la superposicion", ex); }
     }
 
     private void actualizarOverlay() {
@@ -258,6 +263,7 @@ public class MonitorService extends Service {
     }
 
     @Override public void onDestroy() {
+        Diag.log(this, "SERVICIO", "onDestroy");
         h.removeCallbacksAndMessages(null);
         trabajo.removeCallbacksAndMessages(null);
         hilo.quitSafely();

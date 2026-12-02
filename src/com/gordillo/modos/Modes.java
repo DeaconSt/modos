@@ -10,7 +10,6 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.provider.Settings;
 import android.service.quicksettings.TileService;
-import android.util.Log;
 import android.view.WindowManager;
 
 import java.util.HashSet;
@@ -105,8 +104,9 @@ public class Modes {
         ed.apply();
         TileService.requestListeningState(c, new ComponentName(c, ModeTile.class));
         Intent i = new Intent(c, MonitorService.class).setAction(MonitorService.ACTION_REFRESH);
-        try { c.startForegroundService(i); } catch (Exception e) { Log.w(TAG, "no se pudo avisar al servicio", e); }
+        try { c.startForegroundService(i); } catch (Exception e) { Diag.error(c, "MODO", "no se pudo avisar al servicio", e); }
 
+        Diag.log(c, "MODO", modo + (err.length() > 0 ? " " + err : "") + (extra.isEmpty() ? "" : " " + extra.trim()));
         if (err.length() > 0) return err.toString();
         String n = JUEGO.equals(modo) ? "Modo juego" : NOCHE.equals(modo) ? "Modo noche" : "Modo ahorro";
         return n + " activado" + extra;

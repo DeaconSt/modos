@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gordillo.modos" android:versionCode="4" android:versionName="3.1">
+    package="com.gordillo.modos" android:versionCode="5" android:versionName="3.2">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -28,6 +28,15 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Rescate desde el PC: solo lo puede enviar quien tenga WRITE_SECURE_SETTINGS (el shell de ADB) -->
+        <receiver android:name=".Rescate" android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="com.gordillo.modos.RESCATE" />
+                <action android:name="com.gordillo.modos.FUNCION" />
+                <action android:name="com.gordillo.modos.ESTADO" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

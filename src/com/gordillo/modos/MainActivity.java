@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         setContentView(sv);
 
         try { startForegroundService(new Intent(this, MonitorService.class)); }
-        catch (Exception e) { android.util.Log.w(Modes.TAG, "no se pudo arrancar el servicio", e); }
+        catch (Exception e) { Diag.error(this, "UI", "no se pudo arrancar el servicio", e); }
     }
 
     @Override protected void onResume() {

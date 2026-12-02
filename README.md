@@ -36,6 +36,16 @@ En *Ajustes → Batería → Inicio de aplicaciones*, Modos debe quedar en **Ges
 
 Ojo: en esa pantalla el interruptor encendido significa "Gestionar automáticamente". Hay que apagarlo para que aparezcan las tres opciones.
 
+## Instalar una actualización
+
+En esta tablet `adb install` falla (EMUI cierra la confirmación al instante). Copia el APK a Descargas e instálalo desde Archivos:
+
+```powershell
+adb push Modos.apk /sdcard/Download/Modos-<version>.apk
+```
+
+Después **reinicia la tablet**: EMUI no vuelve a conectar el botón del panel tras actualizar la app hasta reiniciar (comprobado en las fases 1A y 1B). El servicio sí vuelve solo.
+
 ## Pruebas de regresión
 
 ```powershell
@@ -43,6 +53,30 @@ Ojo: en esa pantalla el interruptor encendido significa "Gestionar automáticame
 ```
 
 Cambia de modo en la tablet como lo haría el usuario, guarda los ajustes que resultan en cada modo y deja la tablet en el modo y el brillo en que estaba.
+
+## Pruebas del motor
+
+`engine/` es Java puro (sin `android.*`) y tiene sus pruebas en `engine/test` (clases `*Pruebas` con métodos estáticos `prueba*`). `build.ps1` las ejecuta antes de generar el APK y se detiene si alguna falla; `.\build.ps1 -pruebas` ejecuta solo las pruebas.
+
+## Diagnóstico
+
+```powershell
+adb pull /sdcard/Android/data/com.gordillo.modos/files/diag
+```
+
+Un archivo por día (`modos-AAAAMMDD.tsv`, se guardan 14 días): arranques del servicio, cambios de modo, modo juego automático, cierre de GBox y errores.
+
+## Funciones nuevas y rescate por ADB
+
+Los límites de uso y el bloqueo nacen apagados (preferencias `funciones`) y sus datos van en `limites.db`, aparte de los modos. Desde el PC:
+
+```powershell
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.RESCATE
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.ESTADO
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.FUNCION -e f limites --ez on true
+```
+
+`RESCATE` apaga el bloqueo y los límites; `ESTADO` escribe en el diagnóstico el modo, las funciones y la versión de la base. Solo los puede enviar el shell de ADB.
 
 ## Firma
 
