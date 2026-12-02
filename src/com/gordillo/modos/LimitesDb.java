@@ -14,10 +14,15 @@ import android.database.sqlite.SQLiteOpenHelper;
  *   sesion_abierta(paquete, inicio_wall, actividades, pausa_wall) estado del reconstructor entre consultas
  *   intervalo(id, paquete, inicio_wall, fin_wall, cierre)         sesiones cerradas; solo se anaden (auditable)
  *   meta: cursor_ts, cursor_borde, latido_wall, latido_elapsed, latido_boot
+ * Version 3 (fase 3, ciclos por app con bloqueo simulado):
+ *   restringida, habito, regla                                   configuracion deseada
+ *   ciclo                                                        ciclo en curso por app (configuracion congelada, ancla de la espera)
+ *   transicion                                                   alta, baja, aviso, bloqueo y desbloqueo; solo se anaden
+ *   meta: pulso_wall, pulso_elapsed, pulso_boot                  ultima lectura del reloj (espera entre arranques)
  */
 public class LimitesDb extends SQLiteOpenHelper {
     static final String NOMBRE = "limites.db";
-    static final int VERSION = 2;
+    static final int VERSION = 3;
     private static LimitesDb instancia;
 
     private LimitesDb(Context c) { super(c.getApplicationContext(), NOMBRE, null, VERSION); }
@@ -48,6 +53,24 @@ public class LimitesDb extends SQLiteOpenHelper {
                     + " inicio_wall INTEGER NOT NULL, fin_wall INTEGER NOT NULL, cierre TEXT NOT NULL,"
                     + " UNIQUE (paquete, inicio_wall))");
             db.execSQL("CREATE INDEX intervalo_fin ON intervalo (paquete, fin_wall)");
+        }
+        if (antes < 3) {
+            // Configuracion deseada (se edita en cualquier momento; cada ciclo congela su copia)
+            db.execSQL("CREATE TABLE restringida (paquete TEXT PRIMARY KEY, limite_ms INTEGER NOT NULL,"
+                    + " espera_ms INTEGER NOT NULL, alta_wall INTEGER NOT NULL)");
+            db.execSQL("CREATE TABLE habito (paquete TEXT PRIMARY KEY)");
+            db.execSQL("CREATE TABLE regla (restringida TEXT NOT NULL, habito TEXT NOT NULL, objetivo_ms INTEGER NOT NULL,"
+                    + " PRIMARY KEY (restringida, habito))");
+            // Ciclo en curso por app, con su configuracion congelada y el ancla de la espera
+            db.execSQL("CREATE TABLE ciclo (paquete TEXT PRIMARY KEY, numero INTEGER NOT NULL, estado TEXT NOT NULL,"
+                    + " inicio_wall INTEGER NOT NULL, consumo_ms INTEGER NOT NULL, avisado INTEGER NOT NULL,"
+                    + " bloqueado_wall INTEGER, ancla_wall INTEGER, ancla_elapsed INTEGER, ancla_boot INTEGER,"
+                    + " espera_base_ms INTEGER NOT NULL, limite_ms INTEGER NOT NULL, espera_ms INTEGER NOT NULL,"
+                    + " reglas TEXT NOT NULL)");
+            // Registro de transiciones: solo se anade (auditable)
+            db.execSQL("CREATE TABLE transicion (id INTEGER PRIMARY KEY AUTOINCREMENT, paquete TEXT NOT NULL,"
+                    + " ciclo INTEGER NOT NULL, tipo TEXT NOT NULL, wall INTEGER NOT NULL, detalle TEXT NOT NULL,"
+                    + " detectada_wall INTEGER NOT NULL)");
         }
     }
 

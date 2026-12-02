@@ -87,6 +87,20 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.OBSE
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.ESTADO
 ```
 
+### Ciclos por app con bloqueo simulado (3.4, fase 3)
+
+Cada app restringida tiene su propio ciclo: suma su tiempo en primer plano hasta el límite, queda **bloqueada** en el instante exacto en que lo cruza y vuelve a estar disponible al cumplirse su espera, que sigue corriendo con la tablet apagada. En esta fase el bloqueo es **simulado**: se avisa con una notificación ("se habría bloqueado") y a los 2 minutos del límite, pero la app no se cierra. Los cambios de configuración se aplican en el ciclo siguiente; durante un bloqueo no se puede quitar la app ni bajar objetivos.
+
+```powershell
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.RESTRINGIR -e paquete com.ejemplo.app --el limite_ms 1500000 --el espera_ms 14400000
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.QUITAR -e paquete com.ejemplo.app
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.HABITO -e paquete com.ejemplo.lectura
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.REGLA -e restringida com.ejemplo.app -e habito com.ejemplo.lectura --el objetivo_ms 1800000
+adb shell am start -n com.gordillo.modos/.LimitesActivity
+```
+
+El resultado de cada cambio (o `RECHAZADO: motivo`) queda en el diagnóstico como `CONFIG`, y cada transición como `CICLO`. `LimitesActivity` es una pantalla técnica de solo lectura; la interfaz definitiva llega en la fase 6.
+
 `OBSERVAR` sustituye la lista (las apps nuevas cuentan desde ese momento; las quitadas conservan su historial). Cada sesión cerrada queda en el diagnóstico como `SESION` y `ESTADO` añade, por app, el tiempo de hoy, el total, el número de sesiones y la sesión abierta. Con `limites` apagado la app se comporta igual que la 3.2.
 
 ## Firma

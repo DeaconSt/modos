@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.3 (fase 2 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.4 (fase 3 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 
@@ -28,11 +28,14 @@ docs/                        esta documentación
 | `BootReceiver` | `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` → arranca el servicio | principal |
 | `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
 | `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto | cualquiera |
-| `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `ESTADO` (con totales del contador); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
-| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 2: `meta`, `observada`, `sesion_abierta`, `intervalo`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
-| `ContadorLimites` | Contador en modo observación: cada 5 s `queryEvents(cursor, ahora)` → motor → una transacción; latido cada 15 s. Solo con `Funciones.LIMITES`; fallos capturados | `limites` |
+| `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `RESTRINGIR`, `QUITAR`, `HABITO`, `QUITAR_HABITO`, `REGLA`, `ESTADO` (totales y ciclos); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
+| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 3: `meta`, `observada`, `sesion_abierta`, `intervalo`, `restringida`, `habito`, `regla`, `ciclo`, `transicion`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
+| `ContadorLimites` | Contador y ciclos: cada 5 s `queryEvents(cursor, ahora)` → `ReconstructorSesiones` → `MotorCiclos` → una transacción; latido cada 15 s y pulso del reloj cada 60 s con un ciclo bloqueado; avisos simulados. Solo con `Funciones.LIMITES`; fallos capturados | `limites` |
+| `ControlLimites` | Configuración deseada validada (`engine.Configuracion`) y estado para `Rescate` y `LimitesActivity` | quien llame (fuera del principal) |
+| `LimitesActivity` | Pantalla técnica de solo lectura (fase 3) | principal + hilo |
 | `engine.Intervalo` | `[inicio, fin)` con `recortar` y `solape` | — |
 | `engine.EventoUso`, `Cursor`, `ReconstructorSesiones`, `Lote` | Eventos con tipos propios, cursor con borde y reconstrucción de sesiones por paquete (BUSINESS_RULES §5) | — |
+| `engine.MotorCiclos`, `Ciclo`, `ConfigRestringida`, `Transicion`, `Reloj`, `Configuracion` | Ciclos por app (BUSINESS_RULES §2, §4, §6), reloj de la espera y validación de cambios | — |
 
 ## 3. Datos
 

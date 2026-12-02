@@ -83,15 +83,15 @@ Cada app tiene su propio ciclo. Nada de una app modifica el estado de otra.
 | # | Decisión | Estado |
 |---|---|---|
 | D1 | Device Owner (suspender apps, impedir forzar detención/desinstalar) | **Pendiente**; se decide tras la fase 7. El bloqueo se diseña tras una interfaz para poder añadirlo |
-| D2 | Ventana flotante y pantalla dividida cuentan | Adoptada por defecto; confirmar con E5 |
-| D3 | La espera avanza con la tablet apagada | Adoptada por defecto |
-| D4 | Todos los cambios de configuración, al siguiente ciclo | Adoptada por defecto |
-| D5 | Una app nueva no cuenta uso anterior | Adoptada por defecto |
-| D6 | Un hábito con varias apps | Mejora posterior; hoy una app por hábito |
-| D7 | Sin acceso a uso o accesibilidad → fallar cerrado (restringidas bloqueadas) | Adoptada por defecto |
-| D8 | Sin desbloqueo de emergencia en la app; solo rescate por ADB | Adoptada por defecto |
-| D9 | No proteger los ajustes de Modos con accesibilidad | Adoptada por defecto |
-| D10 | Apps de GBox como restringidas | Fuera del alcance inicial (se ven como `com.gbox.android`) |
-| D11 | Aviso al quedar 2 min | Adoptada por defecto |
+| D2 | Ventana flotante y pantalla dividida cuentan | **Confirmada** (2026-12-02); confirmar con E5 |
+| D3 | La espera avanza con la tablet apagada | **Confirmada** (2026-12-02) |
+| D4 | Todos los cambios de configuración, al siguiente ciclo | **Confirmada** (2026-12-02) |
+| D5 | Una app nueva no cuenta uso anterior | **Confirmada** (2026-12-02) |
+| D6 | Un hábito con varias apps | **Confirmada** (2026-12-02): mejora posterior; hoy una app por hábito |
+| D7 | Sin acceso a uso o accesibilidad → fallar cerrado (restringidas bloqueadas) | **Confirmada** (2026-12-02) |
+| D8 | Sin desbloqueo de emergencia en la app; solo rescate por ADB | **Confirmada** (2026-12-02) |
+| D9 | No proteger los ajustes de Modos con accesibilidad | **Confirmada** (2026-12-02) |
+| D10 | Apps de GBox como restringidas | **Confirmada** (2026-12-02): fuera del alcance inicial (se ven como `com.gbox.android`) |
+| D11 | Aviso al quedar 2 min | **Confirmada** (2026-12-02) |
 
-"Adoptada por defecto" = recomendación aprobada junto con el plan; conviene confirmarla con el usuario antes de la fase 3.
+D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3. D2 sigue pendiente de verificar con la prueba E5.

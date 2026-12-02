@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gordillo.modos" android:versionCode="6" android:versionName="3.3">
+    package="com.gordillo.modos" android:versionCode="7" android:versionName="3.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -20,6 +20,9 @@
             </intent-filter>
         </activity>
         <activity android:name=".ConfigActivity" android:exported="false" />
+        <!-- Pantalla tecnica de limites (fase 3): solo la abre la propia app o el shell de ADB -->
+        <activity android:name=".LimitesActivity" android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
         <service android:name=".MonitorService" android:exported="false" />
         <service android:name=".ModeTile" android:exported="true" android:label="Modo juego"
             android:icon="@drawable/ic_game"
@@ -36,6 +39,11 @@
                 <action android:name="com.gordillo.modos.FUNCION" />
                 <action android:name="com.gordillo.modos.ESTADO" />
                 <action android:name="com.gordillo.modos.OBSERVAR" />
+                <action android:name="com.gordillo.modos.RESTRINGIR" />
+                <action android:name="com.gordillo.modos.QUITAR" />
+                <action android:name="com.gordillo.modos.HABITO" />
+                <action android:name="com.gordillo.modos.QUITAR_HABITO" />
+                <action android:name="com.gordillo.modos.REGLA" />
             </intent-filter>
         </receiver>
         <receiver android:name=".BootReceiver" android:exported="true">
