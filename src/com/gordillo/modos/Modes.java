@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.provider.Settings;
 import android.service.quicksettings.TileService;
+import android.util.Log;
 import android.view.WindowManager;
 
 import java.util.HashSet;
@@ -18,6 +19,9 @@ import java.util.Set;
 /** Logica comun de los modos. La usan la app, el boton del panel y el servicio. */
 public class Modes {
     public static final String JUEGO = "juego", AHORRO = "ahorro", NOCHE = "noche";
+    static final String TAG = "Modos";
+    /** true mientras el modo juego lo puso el automatico (para volver al modo anterior al salir del juego). */
+    static final String AUTO_ACTIVO = "auto_activo";
 
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("modos", Context.MODE_PRIVATE);
@@ -29,8 +33,13 @@ public class Modes {
         return new HashSet<>(prefs(c).getStringSet("juegos", new HashSet<>()));
     }
 
-    /** Aplica un modo. Devuelve un texto para mostrar. */
-    public static String aplicar(Context c, String modo) {
+    /**
+     * Aplica un modo. Devuelve un texto para mostrar.
+     * Sincronizado: la llaman la pantalla, el boton del panel y el servicio desde hilos distintos,
+     * y el orden importa (la rotacion lee el modo anterior). Puede tardar por liberarRam: no llamar
+     * desde el hilo principal.
+     */
+    public static synchronized String aplicar(Context c, String modo) {
         SharedPreferences p = prefs(c);
         ContentResolver cr = c.getContentResolver();
         StringBuilder err = new StringBuilder();
@@ -90,10 +99,13 @@ public class Modes {
 
         if (JUEGO.equals(modo)) extra = "\n" + liberarRam(c);
 
-        p.edit().putString("modo", modo).apply();
+        SharedPreferences.Editor ed = p.edit().putString("modo", modo);
+        // Salir de juego (a mano o por el automatico) anula la vuelta automatica pendiente
+        if (!JUEGO.equals(modo)) ed.remove(AUTO_ACTIVO);
+        ed.apply();
         TileService.requestListeningState(c, new ComponentName(c, ModeTile.class));
         Intent i = new Intent(c, MonitorService.class).setAction(MonitorService.ACTION_REFRESH);
-        try { c.startForegroundService(i); } catch (Exception ignored) {}
+        try { c.startForegroundService(i); } catch (Exception e) { Log.w(TAG, "no se pudo avisar al servicio", e); }
 
         if (err.length() > 0) return err.toString();
         String n = JUEGO.equals(modo) ? "Modo juego" : NOCHE.equals(modo) ? "Modo noche" : "Modo ahorro";

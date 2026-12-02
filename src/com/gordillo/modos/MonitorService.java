@@ -17,9 +17,11 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -37,13 +39,17 @@ public class MonitorService extends Service {
     public static final String ACTION_REFRESH = "refresh";
     private static final int ID_FG = 1, ID_80 = 2;
 
+    /** Hilo principal: superposicion, notificacion y bateria. */
     private final Handler h = new Handler(Looper.getMainLooper());
+    /** Hilo de trabajo: deteccion de la app visible y cambios de modo (pueden tardar por liberarRam). */
+    private HandlerThread hilo;
+    private Handler trabajo;
     private LinearLayout overlay;
     private TextView ovRam, ovTemp, ovBat;
     private ImageView icTemp, icBat;
-    private String ultimaApp = "";
-    private boolean autoActivo = false;   // el modo juego lo puso el automatico
-    private int nivel = -1; private float temp = 0; private boolean cargando = false;
+    private String ultimaApp = "";        // solo se usa en el hilo de trabajo
+    private boolean primeraConsulta = true;
+    private volatile int nivel = -1; private volatile float temp = 0; private volatile boolean cargando = false;
     private boolean avisado80 = false;
 
     private final BroadcastReceiver bateria = new BroadcastReceiver() {
@@ -62,11 +68,19 @@ public class MonitorService extends Service {
         }
     };
 
+    private final Runnable actualizarOverlay = this::actualizarOverlay;
+
+    /** Se ejecuta en el hilo de trabajo cada 2 s. Un error aqui no debe parar el ciclo. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            revisarAppActual();
-            actualizarOverlay();
-            h.postDelayed(this, 2000);
+            try {
+                revisarAppActual();
+            } catch (Exception e) {
+                Log.w(Modes.TAG, "fallo revisando la app visible", e);
+            } finally {
+                h.post(actualizarOverlay);
+                trabajo.postDelayed(this, 2000);
+            }
         }
     };
 
@@ -79,11 +93,16 @@ public class MonitorService extends Service {
         nm.createNotificationChannel(c80);
         startForeground(ID_FG, notificacion());
         registerReceiver(bateria, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        h.post(tick);
+        hilo = new HandlerThread("monitor");
+        hilo.start();
+        trabajo = new Handler(hilo.getLooper());
+        trabajo.post(tick);
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) {
         startForeground(ID_FG, notificacion());
+        // startForeground no siempre refresca el texto de una notificacion ya visible: se publica de nuevo
+        actualizarNotificacion();
         actualizarOverlay();
         return START_STICKY;
     }
@@ -110,18 +129,26 @@ public class MonitorService extends Service {
         getSystemService(NotificationManager.class).notify(ID_80, n);
     }
 
-    private long salioDeGbox = 0;   // momento en que se dejo de usar GBox (0 = no pendiente)
-
+    /**
+     * Detecta la app visible (hilo de trabajo). El estado del automatico y del cierre de GBox se guarda en
+     * preferencias para que sobreviva si el sistema reinicia el servicio.
+     */
     private void revisarAppActual() {
         SharedPreferences p = Modes.prefs(this);
         // Cierre diferido de GBox: 30 s despues de salir, si no volviste
-        if (salioDeGbox > 0 && System.currentTimeMillis() - salioDeGbox > 30000) {
-            salioDeGbox = 0;
-            if (p.getBoolean("cerrar_gbox", true)) Modes.cerrarGbox(this);
+        long salioDeGbox = p.getLong("gbox_salio", 0);
+        long desde = System.currentTimeMillis() - salioDeGbox;
+        if (salioDeGbox > 0 && desde > 30000) {
+            p.edit().remove("gbox_salio").apply();
+            // Si el aviso es muy viejo (el servicio estuvo parado), se descarta en vez de cerrar GBox a destiempo
+            if (desde < 600000 && p.getBoolean("cerrar_gbox", true)) Modes.cerrarGbox(this);
         }
         UsageStatsManager um = getSystemService(UsageStatsManager.class);
         long ahora = System.currentTimeMillis();
-        UsageEvents ev = um.queryEvents(ahora - 10000, ahora);
+        // Al arrancar el servicio no sabemos que app esta delante: la primera vez se mira la ultima hora
+        UsageEvents ev = um.queryEvents(ahora - (primeraConsulta ? 3600000 : 10000), ahora);
+        primeraConsulta = false;
+        if (ev == null) return;   // antes del primer desbloqueo no hay eventos
         UsageEvents.Event e = new UsageEvents.Event();
         String fg = null;
         while (ev.hasNextEvent()) {
@@ -132,18 +159,17 @@ public class MonitorService extends Service {
         String anterior = ultimaApp;
         ultimaApp = fg;
         if (fg.equals("com.android.systemui")) return;
-        if (Modes.esGbox(fg)) salioDeGbox = 0;
-        else if (Modes.esGbox(anterior)) salioDeGbox = System.currentTimeMillis();
+        if (Modes.esGbox(fg)) p.edit().remove("gbox_salio").apply();
+        else if (Modes.esGbox(anterior)) p.edit().putLong("gbox_salio", System.currentTimeMillis()).apply();
         if (fg.equals(getPackageName()) || !p.getBoolean("auto_juego", true)) return;
         boolean esJuego = Modes.juegos(this).contains(fg);
         String modo = Modes.actual(this);
         if (esJuego && !Modes.JUEGO.equals(modo)) {
             p.edit().putString("modo_antes_auto", modo).apply();
             Modes.aplicar(this, Modes.JUEGO);
-            autoActivo = true;
-        } else if (!esJuego && autoActivo && Modes.JUEGO.equals(modo)) {
-            Modes.aplicar(this, p.getString("modo_antes_auto", Modes.AHORRO));
-            autoActivo = false;
+            p.edit().putBoolean(Modes.AUTO_ACTIVO, true).apply();
+        } else if (!esJuego && p.getBoolean(Modes.AUTO_ACTIVO, false) && Modes.JUEGO.equals(modo)) {
+            Modes.aplicar(this, p.getString("modo_antes_auto", Modes.AHORRO));   // tambien borra AUTO_ACTIVO
         }
     }
 
@@ -208,7 +234,7 @@ public class MonitorService extends Service {
             getSystemService(WindowManager.class).addView(overlay, lp);
             overlay.setScaleX(0.8f); overlay.setScaleY(0.8f); overlay.setAlpha(0f);
             overlay.animate().scaleX(1f).scaleY(1f).alpha(0.92f).setDuration(220).start();
-        } catch (Exception ex) { overlay = null; }
+        } catch (Exception ex) { overlay = null; Log.w(Modes.TAG, "no se pudo mostrar la superposicion", ex); }
     }
 
     private void actualizarOverlay() {
@@ -233,6 +259,8 @@ public class MonitorService extends Service {
 
     @Override public void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        trabajo.removeCallbacksAndMessages(null);
+        hilo.quitSafely();
         try { unregisterReceiver(bateria); } catch (Exception ignored) {}
         if (overlay != null) try { getSystemService(WindowManager.class).removeView(overlay); } catch (Exception ignored) {}
         super.onDestroy();

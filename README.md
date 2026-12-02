@@ -30,6 +30,20 @@ adb shell cmd notification allow_dnd com.gordillo.modos
 adb shell "dumpsys deviceidle whitelist +com.gordillo.modos"
 ```
 
+## Inicio de aplicaciones de EMUI (obligatorio)
+
+En *Ajustes → Batería → Inicio de aplicaciones*, Modos debe quedar en **Gestionar manualmente** con **Inicio automático, Inicio secundario y Ejecutar en segundo plano** activados. Con "Gestionar automáticamente" EMUI puede no entregar el aviso de arranque y el servicio no vuelve tras reiniciar (comprobado en la fase 0).
+
+Ojo: en esa pantalla el interruptor encendido significa "Gestionar automáticamente". Hay que apagarlo para que aparezcan las tres opciones.
+
+## Pruebas de regresión
+
+```powershell
+.\pruebas\regresion.ps1 -Salida pruebas\resultados\<version>.txt
+```
+
+Cambia de modo en la tablet como lo haría el usuario, guarda los ajustes que resultan en cada modo y deja la tablet en el modo y el brillo en que estaba.
+
 ## Firma
 
 `debug.keystore` (contraseña `android`) firma el APK. Hay que conservarlo: Android solo acepta actualizaciones firmadas con la misma clave.

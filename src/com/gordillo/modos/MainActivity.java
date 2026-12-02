@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
         sv.addView(root);
         setContentView(sv);
 
-        try { startForegroundService(new Intent(this, MonitorService.class)); } catch (Exception ignored) {}
+        try { startForegroundService(new Intent(this, MonitorService.class)); }
+        catch (Exception e) { android.util.Log.w(Modes.TAG, "no se pudo arrancar el servicio", e); }
     }
 
     @Override protected void onResume() {
@@ -105,12 +106,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); unregisterReceiver(recv); }
 
+    /** El cambio de modo se hace fuera del hilo principal (liberar RAM puede tardar); el resultado se pinta al terminar. */
     private void aplicar(String modo) {
-        String r = Modes.aplicar(this, modo);
-        aviso.setText(r.contains("\n") ? r.substring(r.indexOf('\n') + 1) : "");
-        if (r.startsWith("Falta")) aviso.setText(r);
-        pintarModo();
-        statRam.setText(Modes.ramLibreMb(this) + " MB");
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            String r = Modes.aplicar(app, modo);
+            long ram = Modes.ramLibreMb(app);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                aviso.setText(r.contains("\n") ? r.substring(r.indexOf('\n') + 1) : "");
+                if (r.startsWith("Falta")) aviso.setText(r);
+                pintarModo();
+                statRam.setText(ram + " MB");
+            });
+        }, "aplicar-modo").start();
     }
 
     private void pintarModo() {

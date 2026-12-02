@@ -1,6 +1,8 @@
 package com.gordillo.modos;
 
 import android.graphics.drawable.Icon;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
@@ -8,10 +10,16 @@ import android.service.quicksettings.TileService;
 public class ModeTile extends TileService {
     @Override public void onStartListening() { refrescar(); }
 
+    private final Handler principal = new Handler(Looper.getMainLooper());
+
+    /** El cambio de modo se hace fuera del hilo principal (liberar RAM puede tardar). */
     @Override public void onClick() {
         boolean juego = Modes.JUEGO.equals(Modes.actual(this));
-        Modes.aplicar(this, juego ? Modes.AHORRO : Modes.JUEGO);
-        refrescar();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            Modes.aplicar(app, juego ? Modes.AHORRO : Modes.JUEGO);
+            principal.post(this::refrescar);
+        }, "aplicar-modo").start();
     }
 
     private void refrescar() {

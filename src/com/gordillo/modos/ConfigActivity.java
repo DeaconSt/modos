@@ -68,9 +68,13 @@ public class ConfigActivity extends Activity {
         LinearLayout gb = tarjeta(R.drawable.ic_memory, cg, "GBox");
         sw(gb, cg, "Cerrar GBox al salir", "30 s despues de dejar una app de GBox, cierra sus procesos de fondo", "cerrar_gbox");
         boton(gb, cg, "Cerrar GBox ahora", v -> {
-            Modes.cerrarGbox(this);
-            android.widget.Toast.makeText(this, "GBox cerrado · RAM libre: " + Modes.ramLibreMb(this) + " MB",
-                    android.widget.Toast.LENGTH_SHORT).show();
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                Modes.cerrarGbox(app);
+                long ram = Modes.ramLibreMb(app);
+                runOnUiThread(() -> android.widget.Toast.makeText(app, "GBox cerrado · RAM libre: " + ram + " MB",
+                        android.widget.Toast.LENGTH_SHORT).show());
+            }, "cerrar-gbox").start();
         });
         boton(gb, cg, "Restringir GBox en ajustes de Huawei", v -> abrirInicioApps());
 
