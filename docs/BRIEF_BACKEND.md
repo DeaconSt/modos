@@ -1,6 +1,6 @@
-# Brief para continuar: Modos, fase 2 (contador en modo observación)
+# Brief para continuar: Modos, después de la fase 2
 
-Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) e [INFORME-fase0.md](INFORME-fase0.md). Luego revisa el código de `src/`, `engine/` y `build.ps1`.
+Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [INFORME-fase0.md](INFORME-fase0.md) e [INFORME-fase2.md](INFORME-fase2.md). Luego revisa el código de `src/`, `engine/` y `build.ps1`.
 
 ## Contexto en tres líneas
 
@@ -8,14 +8,14 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 
 ## Dónde estamos
 
-- Fases 0, 1A y 1B terminadas y probadas en la tablet (v3.2 instalada).
-- Rama de trabajo: **`fase-2/contador`** (sale de `fase-1b/infraestructura`). Las ramas anteriores están en GitHub (`origin`, repo privado `DeaconSt/modos-tablet`). Nada fusionado con `main`.
+- Fases 0, 1A, 1B y 2 terminadas y probadas en la tablet (v3.3 instalada, con `limites` activo y TikTok observado).
+- Última rama: **`fase-2/contador`** (sale de `fase-1b/infraestructura`). Las ramas anteriores están en GitHub (`origin`, repo privado `DeaconSt/modos-tablet`). Nada fusionado con `main`.
 - Respaldo de la versión original: `C:\repos\modos-tablet-respaldo` y etiqueta `v3.0-base`.
 - La app sonda de la fase 0 (`com.gordillo.modos.sonda`) sigue instalada en la tablet con accesibilidad activa y bloqueo apagado, registrando como referencia. Su código está en la rama `poc/fase0`.
 
-## Qué hacer ahora: fase 2
+## Qué hacer ahora
 
-Sigue IMPLEMENTATION_PLAN.md §2 al pie de la letra: motor `ReconstructorSesiones` + cursor en `engine/` con pruebas, migración de `limites.db` a la versión 2, `ContadorLimites` en el hilo `limites` del servicio detrás de `Funciones.LIMITES`, ampliar `Rescate` (`OBSERVAR`, `ESTADO` con totales), v3.3. Criterios de aceptación y regresión en el mismo documento.
+La fase 2 está cerrada (resultados en INFORME-fase2.md). La siguiente es la **fase 3 (ciclos por app, bloqueo simulado)**, resumida en IMPLEMENTATION_PLAN.md §4: antes de empezar hay que detallarla, confirmar con el usuario las decisiones D2–D11 y esperar su aprobación. Saldrá en una rama `fase-3/...` desde `fase-2/contador`.
 
 ## Forma de trabajar acordada con el usuario
 

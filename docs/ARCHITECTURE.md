@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.2 (fase 1B cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.3 (fase 2 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 
@@ -28,9 +28,11 @@ docs/                        esta documentación
 | `BootReceiver` | `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` → arranca el servicio | principal |
 | `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
 | `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto | cualquiera |
-| `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `ESTADO` | principal |
-| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 1: tabla `meta`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
+| `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `ESTADO` (con totales del contador); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
+| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 2: `meta`, `observada`, `sesion_abierta`, `intervalo`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
+| `ContadorLimites` | Contador en modo observación: cada 5 s `queryEvents(cursor, ahora)` → motor → una transacción; latido cada 15 s. Solo con `Funciones.LIMITES`; fallos capturados | `limites` |
 | `engine.Intervalo` | `[inicio, fin)` con `recortar` y `solape` | — |
+| `engine.EventoUso`, `Cursor`, `ReconstructorSesiones`, `Lote` | Eventos con tipos propios, cursor con borde y reconstrucción de sesiones por paquete (BUSINESS_RULES §5) | — |
 
 ## 3. Datos
 
