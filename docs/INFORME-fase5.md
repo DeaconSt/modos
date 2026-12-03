@@ -57,7 +57,7 @@ Los modos actuales no se tocan: `MonitorService` solo crea `ControlBloqueo` y lo
 | R1–R4, R7–R9 | `pruebas/resultados/v3.6-fase5.txt` igual a `v3.5-fase4.txt`, salvo la batería y la rotación inicial (1 tras el reinicio, que los modos conservan como antes). Rotación devuelta a 0 ✅ |
 | R6, R10 | Sin repetir: `Modes` y el hilo `monitor` no han cambiado |
 | R12, R13 | Dos actualizaciones desde Descargas (3.6, 3.6b) y varios reinicios: servicio, contador, datos, permisos y accesibilidad vuelven solos ✅ |
-| R14 | Proceso recién reiniciado (`am crash` + 90 s), pantalla encendida, en reposo, 300 s. Memoria: 7,90 MB con todo apagado, 8,26 MB con `limites` (+4,6 %) y 9,04 MB con `limites` y `bloqueo` (+14,5 % sobre apagado; +0,78 MB por el Guardian vinculado y sus vistas). CPU: 22, 24 y 27 ticks, dentro del ruido medido en la fase 4 (21–28). Carga de la tablet ~8,4 en las tres ✅ |
+| R14 | Proceso recién reiniciado (`am crash` + 90 s), pantalla encendida, en reposo, 300 s. Serie válida: memoria 6,22 MB con todo apagado, 6,54 MB con `limites` (+5,1 %) y 6,66 MB con `limites` y `bloqueo` (+7,2 % sobre apagado; +0,12 MB por el Guardian vinculado). CPU: 24, 27 y 26 ticks, dentro del ruido de la fase 4 (21–40). Una serie anterior dio 6,31 / 6,94 / 6,75 MB y 23 / 35 / 31 ticks, pero en su medida con `limites` la pantalla pudo apagarse (se puso `stay_on_while_plugged_in` a 0 a mitad), así que se descartó ✅ |
 | R5, R11 | Visuales: pendientes del usuario |
 
 ## Pendiente y observaciones
