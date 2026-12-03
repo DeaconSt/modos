@@ -15,7 +15,7 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 
 ## Qué hacer ahora
 
-La fase 3 está cerrada (resultados en INFORME-fase3.md). La siguiente es la **fase 4 (hábitos y desbloqueo)**, resumida en IMPLEMENTATION_PLAN.md §4: detallarla, presentarla al usuario y esperar su aprobación. Antes conviene decidir si se reduce el coste en reposo del contador (R14, ver el informe). Saldrá en una rama `fase-4/...` desde `fase-3/ciclos`.
+La fase 3 está cerrada (resultados en INFORME-fase3.md). La siguiente es la **fase 4 (hábitos y desbloqueo)**, resumida en IMPLEMENTATION_PLAN.md §4: detallarla, presentarla al usuario y esperar su aprobación. El coste en reposo del contador ya se redujo en la 3.4.1 (R14 dentro del criterio, ver el informe). La cadencia de consultas es de `engine.Cadencia` y el estado vive en memoria: lo nuevo debe mantener ese coste. Saldrá en una rama `fase-4/...` desde `fase-3/ciclos`.
 
 ## Forma de trabajar acordada con el usuario
 

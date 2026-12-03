@@ -81,7 +81,8 @@ public class LimitesDb extends SQLiteOpenHelper {
 
     /** Version de esquema en disco, o un texto de error. Abre (y crea o migra si hace falta) la base. */
     public static String version(Context c) {
-        try { return String.valueOf(get(c).getReadableDatabase().getVersion()); }
+        // Bajo el cerrojo del contador, que puede cerrar la base cuando no la usa
+        try { synchronized (ContadorLimites.CERROJO) { return String.valueOf(get(c).getReadableDatabase().getVersion()); } }
         catch (Exception e) { return "error: " + e.getMessage(); }
     }
 }

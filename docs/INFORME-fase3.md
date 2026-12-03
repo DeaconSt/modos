@@ -41,9 +41,39 @@ Incidencia de método: en el primer intento de P3 la pantalla se apagó por el t
 | R14 | Proceso limpio (solo el servicio): PSS 9,5 MB con `limites` encendido frente a 8,7 MB apagado (+0,8 MB, +9 %: SQLite y el motor cargados). CPU en reposo con pantalla encendida: 39 ticks en 120 s (0,33 % de un núcleo) frente a 35 en la 3.3 |
 | R5, R11 | Visuales: pendientes del usuario |
 
+## 3.4.1: coste en reposo (R14)
+
+Con la 3.4 el contador quedaba por encima del 5 % en reposo. El usuario pidió reducirlo ("la app debe funcionar muy óptimamente siempre"). Versión 3.4.1 (`versionCode` 8):
+
+| Cambio | Antes (3.4) | Ahora (3.4.1) |
+|---|---|---|
+| Lecturas de `limites.db` | ~10 en cada consulta | Ninguna en reposo: el estado vive en memoria y se recarga solo al arrancar, tras un cambio de configuración (`ControlLimites` avisa al contador dentro del cerrojo) o tras un fallo |
+| Escrituras | Solo si algo cambia | Igual |
+| Cadencia (`engine.Cadencia`, 4 pruebas nuevas, 57 en total) | 5 s siempre, también con la pantalla apagada | 5 s con una app contada delante; 15 s en reposo con la pantalla encendida, adelantada si a un ciclo le falta menos para el aviso o el bloqueo; con la pantalla apagada nada, salvo para cerrar una sesión abierta o desbloquear a su hora |
+| Conexión SQLite | Abierta siempre | Se cierra tras 60 s sin uso y al no quedar consultas; todos los accesos a la base van bajo el cerrojo |
+| Pulso del reloj | Cada escritura y cada 60 s con un bloqueo | Cada escritura, al apagar la pantalla, al apagar la tablet (`ACTION_SHUTDOWN`) y cada 5 min con un bloqueo. Un pulso más viejo no resta espera (el hueco se cubre con el reloj de pared), solo deja ese hueco expuesto a un cambio de hora |
+| Número de arranque | Se leía en cada consulta | Se lee una vez por proceso |
+
+Lo que se cuenta no cambia: las sesiones salen de las marcas de tiempo de los eventos. La cadencia solo cambia el retraso de detección.
+
+Resultados en la tablet (proceso recién reiniciado, pantalla encendida, nada contado delante, misma sesión de medida):
+
+| Medida | Contador apagado | Contador encendido |
+|---|---|---|
+| PSS | 7,07 MB | 7,27–7,30 MB (**+3 %**; la 3.4 daba +9 %) |
+| CPU, 300 s seguidos | 18 ticks | 22 ticks (+0,013 % de un núcleo; la 3.4 añadía ~10 ticks por cada 300 s) |
+| CPU, 300 s con la pantalla apagada | — | 26 ticks, sin consultas del contador |
+
+La diferencia de CPU que queda (unos 4 ticks en 5 min) es menor que la variación de la medida: el mismo caso dio 38 ticks en otra ventana, con la carga media de la tablet en 23.
+
+Repetidas con la 3.4.1:
+- **P1:** sesión de 22,1 s, pausa y 55 s más. Aviso a los 30 s acumulados (`…151740`) y bloqueo exacto a los 60 s (`…181740`), detectados en 3,5 s ✅
+- **P5:** reinicio 40 s después del bloqueo. El servicio vuelve solo y detecta el cambio de arranque. Desbloqueo en `…361740`, exactamente bloqueo + 180 000 ms, detectado en 0,1 s ✅
+
+- **Regresión:** `pruebas/resultados/v3.4.1-fase3.txt` es igual a `v3.4-fase3.txt`, salvo la rotación y el filtro de luz azul iniciales, que los modos conservan en cada etapa como antes. Era 3 por la programación nocturna de EMUI; se devolvió a 3 tras la prueba. El primer intento se cortó porque el diálogo «Usar USB para» tapaba la pantalla tras el reinicio de P5 ✅
+
 ## Pendiente y observaciones
 
-- **R14 por encima del 5 % relativo** con el contador encendido (memoria +0,8 MB; CPU ~0,3 % de un núcleo). En valor absoluto es pequeño; la mejora más rentable es consultar con menos frecuencia con la pantalla apagada (nada puede estar en primer plano). Decidir si se hace antes de la fase 5.
-- La **rotación automática** apareció activada antes de la regresión (tras dos reinicios); se restauró a 0. Igual que en la fase 2: origen sin identificar.
+- La **rotación automática** apareció activada antes de la regresión (tras dos reinicios) y otra vez tras el reinicio de P5 con la 3.4.1; se restauró a 0. Igual que en la fase 2: origen sin identificar, aunque coincide con los reinicios.
 - E5 y E8 siguen pendientes del usuario. Un salto del reloj de pared **con la tablet apagada** sí afecta a la espera (entre arranques solo hay reloj de pared).
 - El estado al terminar: restricciones de prueba retiradas (sin restringidas ni hábitos), `limites` activo y TikTok observado.

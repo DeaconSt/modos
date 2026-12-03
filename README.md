@@ -80,7 +80,7 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.FUNC
 
 ### Contador de uso en modo observación (3.3, fase 2)
 
-Con `limites` activado, el servicio mide en un hilo propio (`limites`) el tiempo en primer plano de las apps observadas, sin ciclos ni bloqueo. Lee los eventos de uso del sistema cada 5 s y guarda en `limites.db` (versión 2), en una sola transacción, las sesiones cerradas, las abiertas y el cursor. Si el proceso muere, recupera el tiempo al volver; tras un reinicio, una sesión que quedó abierta se cierra en el último latido (cada 15 s).
+Con `limites` activado, el servicio mide en un hilo propio (`limites`) el tiempo en primer plano de las apps observadas, sin ciclos ni bloqueo. Lee los eventos de uso del sistema (desde la 3.4.1: cada 5 s con una app contada delante, cada 15 s en reposo y nada con la pantalla apagada) y guarda en `limites.db` (versión 2), en una sola transacción, las sesiones cerradas, las abiertas y el cursor. Si el proceso muere, recupera el tiempo al volver; tras un reinicio, una sesión que quedó abierta se cierra en el último latido (cada 15 s).
 
 ```powershell
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.OBSERVAR -e paquetes com.ejemplo.app,com.otra.app

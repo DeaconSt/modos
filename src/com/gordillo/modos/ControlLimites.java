@@ -28,13 +28,44 @@ import static com.gordillo.modos.ContadorLimites.seg;
  * Configuracion del sistema de limites y consulta de su estado (sin interfaz hasta la fase 6; se usa desde Rescate
  * y desde LimitesActivity). Solo escribe la configuracion DESEADA, validada con engine.Configuracion; los ciclos los
  * escribe unicamente el contador, que congela la configuracion al empezar cada ciclo (D4).
- * Todo se hace con el mismo cerrojo que el contador. Devuelve un texto que empieza por "RECHAZADO" si no se aplica.
+ * Todo se hace con el mismo cerrojo que el contador (que puede cerrar la base). Cada cambio avisa al contador, que
+ * recarga su estado en memoria. Devuelve un texto que empieza por "RECHAZADO" si no se aplica.
  */
 final class ControlLimites {
     private ControlLimites() {}
 
-    /** Sustituye la lista de observadas. Las nuevas cuentan desde ahora (D5); las quitadas conservan sus intervalos. */
+    // ---- entradas: cerrojo + aviso al contador (dentro del cerrojo, para que no escriba con el estado viejo) ----
+
     static String observar(Context c, Collection<String> paquetes) {
+        synchronized (ContadorLimites.CERROJO) { try { return observarSin(c, paquetes); } finally { ContadorLimites.configCambiada(); } }
+    }
+
+    static String restringir(Context c, String paquete, long limiteMs, long esperaMs) {
+        synchronized (ContadorLimites.CERROJO) { try { return restringirSin(c, paquete, limiteMs, esperaMs); } finally { ContadorLimites.configCambiada(); } }
+    }
+
+    static String quitar(Context c, String paquete) {
+        synchronized (ContadorLimites.CERROJO) { try { return quitarSin(c, paquete); } finally { ContadorLimites.configCambiada(); } }
+    }
+
+    static String habito(Context c, String paquete, boolean poner) {
+        synchronized (ContadorLimites.CERROJO) { try { return habitoSin(c, paquete, poner); } finally { ContadorLimites.configCambiada(); } }
+    }
+
+    static String regla(Context c, String restringida, String habito, long objetivoMs) {
+        synchronized (ContadorLimites.CERROJO) { try { return reglaSin(c, restringida, habito, objetivoMs); } finally { ContadorLimites.configCambiada(); } }
+    }
+
+    static List<String> estado(Context c) {
+        synchronized (ContadorLimites.CERROJO) { return estadoSin(c); }
+    }
+
+    static List<String> transiciones(Context c, int n) {
+        synchronized (ContadorLimites.CERROJO) { return transicionesSin(c, n); }
+    }
+
+    /** Sustituye la lista de observadas. Las nuevas cuentan desde ahora (D5); las quitadas conservan sus intervalos. */
+    private static String observarSin(Context c, Collection<String> paquetes) {
         synchronized (ContadorLimites.CERROJO) {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             long ahora = System.currentTimeMillis();
@@ -60,7 +91,7 @@ final class ControlLimites {
     }
 
     /** Alta de una app restringida o cambio de su limite y espera (se aplica en el siguiente ciclo). */
-    static String restringir(Context c, String paquete, long limiteMs, long esperaMs) {
+    private static String restringirSin(Context c, String paquete, long limiteMs, long esperaMs) {
         if (paquete == null || paquete.isEmpty() || limiteMs <= 0 || esperaMs <= 0)
             return "RECHAZADO: hace falta paquete, limite_ms > 0 y espera_ms > 0";
         synchronized (ContadorLimites.CERROJO) {
@@ -92,7 +123,7 @@ final class ControlLimites {
         }
     }
 
-    static String quitar(Context c, String paquete) {
+    private static String quitarSin(Context c, String paquete) {
         synchronized (ContadorLimites.CERROJO) {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             String error = Configuracion.validarQuitarRestringida(paquete, ciclos(db));
@@ -109,7 +140,7 @@ final class ControlLimites {
         }
     }
 
-    static String habito(Context c, String paquete, boolean poner) {
+    private static String habitoSin(Context c, String paquete, boolean poner) {
         synchronized (ContadorLimites.CERROJO) {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             Map<String, ConfigRestringida> actual = ContadorLimites.deseada(db, null);
@@ -135,7 +166,7 @@ final class ControlLimites {
     }
 
     /** Pone (objetivo > 0) o quita (objetivo 0) la regla (restringida, habito). */
-    static String regla(Context c, String restringida, String habito, long objetivoMs) {
+    private static String reglaSin(Context c, String restringida, String habito, long objetivoMs) {
         synchronized (ContadorLimites.CERROJO) {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             Map<String, ConfigRestringida> actual = ContadorLimites.deseada(db, null);
@@ -164,7 +195,7 @@ final class ControlLimites {
     }
 
     /** Totales de las observadas, ciclos de las restringidas y datos del contador; una linea por dato. */
-    static List<String> estado(Context c) {
+    private static List<String> estadoSin(Context c) {
         List<String> r = new ArrayList<>();
         SQLiteDatabase db = LimitesDb.get(c).getReadableDatabase();
         Reloj reloj = ContadorLimites.reloj(c);
@@ -226,7 +257,7 @@ final class ControlLimites {
     }
 
     /** Ultimas transiciones registradas, de la mas reciente a la mas antigua. */
-    static List<String> transiciones(Context c, int n) {
+    private static List<String> transicionesSin(Context c, int n) {
         List<String> r = new ArrayList<>();
         SQLiteDatabase db = LimitesDb.get(c).getReadableDatabase();
         try (Cursor k = db.rawQuery("SELECT paquete, ciclo, tipo, wall, detectada_wall, detalle FROM transicion ORDER BY id DESC LIMIT " + n, null)) {

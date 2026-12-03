@@ -6,16 +6,20 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
+import android.content.BroadcastReceiver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 
+import com.gordillo.modos.engine.Cadencia;
 import com.gordillo.modos.engine.Ciclo;
 import com.gordillo.modos.engine.ConfigRestringida;
 import com.gordillo.modos.engine.EventoUso;
@@ -41,30 +45,66 @@ import java.util.Set;
  * Contador de uso y ciclos por app. Corre en su propio hilo "limites" dentro de MonitorService y solo con
  * Funciones.LIMITES activa.
  *
- * Cada 5 s: queryEvents(cursor, ahora) -> ReconstructorSesiones -> MotorCiclos -> UNA transaccion con los intervalos
- * cerrados, las sesiones abiertas, el cursor, los ciclos y sus transiciones. Latido cada 15 s mientras haya una
- * app contada en primer plano (tras un reinicio la sesion se cierra en el); pulso del reloj cada 60 s mientras haya
- * un ciclo bloqueado (la espera sigue entre arranques, D3).
+ * Cada consulta: queryEvents(cursor, ahora) -> ReconstructorSesiones -> MotorCiclos -> UNA transaccion con los
+ * intervalos cerrados, las sesiones abiertas, el cursor, los ciclos y sus transiciones.
+ *
+ * Coste en reposo (R14):
+ *  - El estado (configuracion, ciclos, sesiones abiertas, cursor, latido, pulso) vive en memoria; la base solo se lee
+ *    al arrancar o cuando ControlLimites cambia la configuracion (versionConfig), y solo se escribe si algo cambia.
+ *    Si una escritura falla, se vuelve a cargar todo de la base.
+ *  - La cadencia la decide Cadencia: 5 s con una app contada delante, 15 s en reposo con la pantalla encendida y
+ *    ninguna consulta con la pantalla apagada (salvo para cerrar la sesion abierta o desbloquear a su hora).
+ *  - La base se cierra tras 60 s sin usarla y al quedarse sin consultas pendientes.
+ * Latido cada 15 s mientras haya una app contada en primer plano (tras un reinicio la sesion se cierra en el). Pulso
+ * del reloj en cada escritura, al apagar la pantalla, al apagar la tablet y cada 5 min con un ciclo bloqueado
+ * (la espera sigue entre arranques, D3).
  * Fase 3: el bloqueo es simulado; solo se avisa ("se habria bloqueado").
- * Es el unico escritor del estado; ControlLimites solo cambia la configuracion deseada, con el mismo cerrojo.
+ * Es el unico escritor del estado; ControlLimites solo cambia la configuracion deseada, con el mismo cerrojo, y
+ * todos los accesos a limites.db van bajo ese cerrojo (el contador puede cerrar la base).
  * Nada de aqui toca las preferencias de los modos, y cualquier fallo se captura y se registra en Diag.
  */
 final class ContadorLimites {
-    static final long PERIODO_MS = 5000, LATIDO_MS = 15000, PULSO_MS = 60000;
+    static final long LATIDO_MS = 15000, PULSO_MS = 300000, CERRAR_DB_MS = 60000;
     /** Sin cursor (primera vez): se mira la ultima hora para encontrar una sesion ya abierta. */
     static final long VENTANA_INICIAL_MS = 3600000;
+    /** Tras apagar la pantalla se espera a que el sistema registre SCREEN_NON_INTERACTIVE. */
+    static final long TRAS_APAGAR_MS = 1500;
     static final Object CERROJO = new Object();
     private static final String CANAL = "limites";
+
+    /** Sube con cada cambio de configuracion (bajo CERROJO); el contador recarga su estado al verlo. */
+    private static volatile int versionConfig;
+    private static volatile ContadorLimites actual;
 
     private final Context c;
     private HandlerThread hilo;
     private volatile Handler h;
     private volatile boolean activo;
-    private long latidoEscrito, pulsoEscrito;
+    private BroadcastReceiver receptor;
     private String ultimoError = "";
     private long ultimoErrorWall;
 
+    // ---- estado en memoria (solo en el hilo "limites", bajo CERROJO) ----
+    private int versionCargada = -1;
+    private Map<String, Long> contadas, altas;
+    private Map<String, ConfigRestringida> deseada;
+    private com.gordillo.modos.engine.Cursor cursor;
+    private long latidoWall;
+    private List<SesionAbierta> abiertas;
+    private List<Ciclo> ciclos;
+    private Reloj pulso;
+    private int boot = Integer.MIN_VALUE;
+    private long latidoEscrito, pulsoEscrito, dbUsadaElapsed = -1;
+    private boolean pantalla = true, recienApagada, forzarPulso;
+
     ContadorLimites(Context c) { this.c = c.getApplicationContext(); }
+
+    /** La llama ControlLimites (bajo CERROJO) tras cambiar la configuracion: el contador recarga y consulta ya. */
+    static void configCambiada() {
+        versionConfig++;
+        ContadorLimites a = actual;
+        if (a != null) a.reprogramar(0);
+    }
 
     /** Arranca o para el hilo segun Funciones.LIMITES. Se llama desde el hilo principal. */
     void sincronizar() {
@@ -74,6 +114,15 @@ final class ContadorLimites {
             hilo = new HandlerThread("limites");
             hilo.start();
             h = new Handler(hilo.getLooper());
+            pantalla = c.getSystemService(PowerManager.class).isInteractive();
+            receptor = new BroadcastReceiver() {
+                @Override public void onReceive(Context x, Intent i) { alEvento(String.valueOf(i.getAction())); }
+            };
+            IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            f.addAction(Intent.ACTION_SHUTDOWN);
+            c.registerReceiver(receptor, f, null, h);   // se entrega en el hilo "limites"
+            actual = this;
             h.post(tick);
             Diag.log(c, "LIMITES", "contador iniciado");
         } else if (!quiero && hilo != null) {
@@ -84,18 +133,41 @@ final class ContadorLimites {
 
     void detener() {
         activo = false;
+        if (actual == this) actual = null;
         if (hilo == null) return;
+        try { c.unregisterReceiver(receptor); } catch (Exception ignored) {}
+        receptor = null;
         h.removeCallbacksAndMessages(null);
-        hilo.quitSafely();   // si esta en mitad de una transaccion, la termina
+        final HandlerThread viejo = hilo;
+        h.post(new Runnable() { @Override public void run() { cerrarDb(); viejo.quit(); } });
         hilo = null;
         h = null;
     }
 
+    /** En el hilo "limites". */
+    private void alEvento(String accion) {
+        switch (accion) {
+            case Intent.ACTION_SCREEN_ON: pantalla = true; reprogramar(0); break;
+            case Intent.ACTION_SCREEN_OFF: pantalla = false; recienApagada = true; reprogramar(TRAS_APAGAR_MS); break;
+            case Intent.ACTION_SHUTDOWN: forzarPulso = true; reprogramar(0); break;
+            default: break;
+        }
+    }
+
+    private void reprogramar(long ms) {
+        Handler hh = h;
+        if (!activo || hh == null) return;
+        hh.removeCallbacks(tick);
+        hh.postDelayed(tick, ms);
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            long siguiente = Cadencia.REPOSO_MS;
             try {
-                paso();
+                siguiente = paso();
             } catch (Throwable t) {
+                versionCargada = -1;   // la memoria puede ir por delante de la base: se recarga
                 // Una excepcion no capturada mataria el proceso y con el los modos: se registra y se sigue
                 String m = String.valueOf(t);
                 long w = System.currentTimeMillis();
@@ -106,53 +178,49 @@ final class ContadorLimites {
                 }
             } finally {
                 Handler hh = h;
-                if (activo && hh != null) hh.postDelayed(this, PERIODO_MS);
+                if (activo && hh != null) {
+                    hh.removeCallbacks(this);
+                    if (siguiente != Cadencia.SIN_CONSULTA) hh.postDelayed(this, siguiente);
+                }
             }
         }
     };
 
-    private void paso() {
+    /** Una consulta. Devuelve los ms hasta la siguiente, o Cadencia.SIN_CONSULTA. */
+    private long paso() {
         List<Transicion> avisos;
+        long siguiente;
         synchronized (CERROJO) {
-            SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
-            Map<String, Long> obs = observadas(db);
-            Map<String, Long> altas = new LinkedHashMap<>();
-            Map<String, ConfigRestringida> deseada = deseada(db, altas);
-            if (obs.isEmpty() && deseada.isEmpty()) return;
-            // Se cuentan las observadas y las restringidas (desde su alta)
-            Map<String, Long> contadas = new LinkedHashMap<>(obs);
-            for (Map.Entry<String, Long> a : altas.entrySet()) {
-                Long o = contadas.get(a.getKey());
-                contadas.put(a.getKey(), o == null ? a.getValue() : Math.min(o, a.getValue()));
+            long ahora = System.currentTimeMillis();
+            if (boot == Integer.MIN_VALUE) boot = boot(c);   // no cambia mientras viva el proceso
+            Reloj reloj = new Reloj(ahora, SystemClock.elapsedRealtime(), boot);
+            if (versionCargada != versionConfig) cargar(ahora);
+            if (contadas.isEmpty() && ciclos.isEmpty()) {
+                cerrarDb();
+                return Cadencia.SIN_CONSULTA;   // nada que contar: configCambiada() lo despierta
             }
 
-            long ahora = System.currentTimeMillis();
-            Reloj reloj = new Reloj(ahora, SystemClock.elapsedRealtime(), boot(c));
-            com.gordillo.modos.engine.Cursor cursor = com.gordillo.modos.engine.Cursor.desde(
-                    metaLong(db, "cursor_ts", ahora - VENTANA_INICIAL_MS), meta(db, "cursor_borde", ""));
-            ReconstructorSesiones r = new ReconstructorSesiones(contadas, metaLong(db, "latido_wall", ReconstructorSesiones.SIN_PAUSA),
-                    abiertas(db));
-
             UsageEvents ue = c.getSystemService(UsageStatsManager.class).queryEvents(cursor.ts(), ahora);
-            if (ue == null) return;   // antes del primer desbloqueo no hay eventos
+            if (ue == null) return Cadencia.REPOSO_MS;   // antes del primer desbloqueo no hay eventos
             List<EventoUso> eventos = new ArrayList<>();
             UsageEvents.Event e = new UsageEvents.Event();
             while (ue.hasNextEvent()) {
                 ue.getNextEvent(e);
                 eventos.add(new EventoUso(e.getTimeStamp(), tipo(e.getEventType()), e.getPackageName(), e.getClassName()));
             }
+            ReconstructorSesiones r = new ReconstructorSesiones(contadas, latidoWall, abiertas);
             int nuevos = Lote.aplicar(cursor, r, eventos, ahora);
             // Respaldo: si hubo un reinicio y no llego DEVICE_STARTUP, lo abierto antes del arranque se cierra en el latido
             r.cerrarAnterioresA(reloj.arranqueWall());
             List<SesionCerrada> cerradas = r.tomarCerradas();
-            List<SesionAbierta> abiertas = r.abiertas();
+            List<SesionAbierta> nuevasAbiertas = r.abiertas();
 
             // ---- ciclos ----
-            MotorCiclos motor = new MotorCiclos(ciclos(db), deseada);
+            MotorCiclos motor = new MotorCiclos(ciclos, deseada);
             motor.sincronizar(altas, reloj);
-            Reloj pulso = pulso(db);
-            boolean otroArranque = pulso != null && pulso.boot != reloj.boot;
-            if (otroArranque) motor.cambioDeArranque(pulso, reloj);
+            final Reloj pulsoAntes = pulso;
+            boolean otroArranque = pulsoAntes != null && pulsoAntes.boot != reloj.boot;
+            if (otroArranque) motor.cambioDeArranque(pulsoAntes, reloj);
             List<SesionCerrada> ordenadas = new ArrayList<>(cerradas);
             Collections.sort(ordenadas, new Comparator<SesionCerrada>() {
                 @Override public int compare(SesionCerrada a, SesionCerrada b) { return Long.compare(a.intervalo.inicio, b.intervalo.inicio); }
@@ -160,7 +228,7 @@ final class ContadorLimites {
             int cerradasRestringidas = 0;
             for (SesionCerrada s : ordenadas)
                 if (deseada.containsKey(s.paquete)) { motor.aplicarCerrado(s.paquete, s.intervalo, reloj); cerradasRestringidas++; }
-            for (SesionAbierta a : abiertas)
+            for (SesionAbierta a : nuevasAbiertas)
                 if (deseada.containsKey(a.paquete) && a.pausa == ReconstructorSesiones.SIN_PAUSA)
                     motor.aplicarAbierto(a.paquete, a.inicio, a.finProvisional(ahora), reloj);
             motor.avanzar(reloj);
@@ -169,66 +237,116 @@ final class ContadorLimites {
             for (Ciclo k : motor.ciclos().values()) hayBloqueo |= k.estado == Ciclo.Estado.BLOQUEADO;
             boolean ciclosCambian = !trans.isEmpty() || cerradasRestringidas > 0 || otroArranque;
 
-            boolean latido = r.hayObservadaEnPrimerPlano() && ahora - latidoEscrito >= LATIDO_MS;
-            boolean pulsoToca = pulso == null || otroArranque || (hayBloqueo && ahora - pulsoEscrito >= PULSO_MS);
-            if (nuevos == 0 && cerradas.isEmpty() && !latido && !ciclosCambian && !pulsoToca) return;
-
-            db.beginTransaction();
-            try {
-                for (SesionCerrada s : cerradas) {
-                    ContentValues v = new ContentValues();
-                    v.put("paquete", s.paquete);
-                    v.put("inicio_wall", s.intervalo.inicio);
-                    v.put("fin_wall", s.intervalo.fin);
-                    v.put("cierre", s.cierre.name());
-                    db.insertWithOnConflict("intervalo", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+            boolean delante = r.hayObservadaEnPrimerPlano();
+            boolean latido = delante && ahora - latidoEscrito >= LATIDO_MS;
+            boolean pulsoToca = pulso == null || otroArranque || forzarPulso || recienApagada
+                    || (hayBloqueo && ahora - pulsoEscrito >= PULSO_MS);
+            if (nuevos > 0 || !cerradas.isEmpty() || latido || ciclosCambian || pulsoToca) {
+                SQLiteDatabase db = db();
+                db.beginTransaction();
+                try {
+                    for (SesionCerrada s : cerradas) {
+                        ContentValues v = new ContentValues();
+                        v.put("paquete", s.paquete);
+                        v.put("inicio_wall", s.intervalo.inicio);
+                        v.put("fin_wall", s.intervalo.fin);
+                        v.put("cierre", s.cierre.name());
+                        db.insertWithOnConflict("intervalo", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+                    }
+                    db.delete("sesion_abierta", null, null);
+                    for (SesionAbierta a : nuevasAbiertas) {
+                        ContentValues v = new ContentValues();
+                        v.put("paquete", a.paquete);
+                        v.put("inicio_wall", a.inicio);
+                        v.put("actividades", a.actividadesTexto());
+                        if (a.pausa != ReconstructorSesiones.SIN_PAUSA) v.put("pausa_wall", a.pausa);
+                        db.insert("sesion_abierta", null, v);
+                    }
+                    ponerMeta(db, "cursor_ts", String.valueOf(cursor.ts()));
+                    ponerMeta(db, "cursor_borde", cursor.bordeTexto());
+                    if (latido) {
+                        ponerMeta(db, "latido_wall", String.valueOf(ahora));
+                        ponerMeta(db, "latido_elapsed", String.valueOf(reloj.elapsed));
+                        ponerMeta(db, "latido_boot", String.valueOf(reloj.boot));
+                    }
+                    if (ciclosCambian) guardarCiclos(db, motor.ciclos().values());
+                    for (Transicion t : trans) {
+                        ContentValues v = new ContentValues();
+                        v.put("paquete", t.paquete);
+                        v.put("ciclo", t.ciclo);
+                        v.put("tipo", t.tipo.name());
+                        v.put("wall", t.wall);
+                        v.put("detalle", t.detalle);
+                        v.put("detectada_wall", ahora);
+                        db.insert("transicion", null, v);
+                    }
+                    // El pulso va en cada escritura: es la ultima lectura del reloj de este arranque
+                    ponerMeta(db, "pulso_wall", String.valueOf(reloj.wall));
+                    ponerMeta(db, "pulso_elapsed", String.valueOf(reloj.elapsed));
+                    ponerMeta(db, "pulso_boot", String.valueOf(reloj.boot));
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
                 }
-                db.delete("sesion_abierta", null, null);
-                for (SesionAbierta a : abiertas) {
-                    ContentValues v = new ContentValues();
-                    v.put("paquete", a.paquete);
-                    v.put("inicio_wall", a.inicio);
-                    v.put("actividades", a.actividadesTexto());
-                    if (a.pausa != ReconstructorSesiones.SIN_PAUSA) v.put("pausa_wall", a.pausa);
-                    db.insert("sesion_abierta", null, v);
-                }
-                ponerMeta(db, "cursor_ts", String.valueOf(cursor.ts()));
-                ponerMeta(db, "cursor_borde", cursor.bordeTexto());
-                if (latido) {
-                    ponerMeta(db, "latido_wall", String.valueOf(ahora));
-                    ponerMeta(db, "latido_elapsed", String.valueOf(reloj.elapsed));
-                    ponerMeta(db, "latido_boot", String.valueOf(reloj.boot));
-                }
-                if (ciclosCambian) guardarCiclos(db, motor.ciclos().values());
-                for (Transicion t : trans) {
-                    ContentValues v = new ContentValues();
-                    v.put("paquete", t.paquete);
-                    v.put("ciclo", t.ciclo);
-                    v.put("tipo", t.tipo.name());
-                    v.put("wall", t.wall);
-                    v.put("detalle", t.detalle);
-                    v.put("detectada_wall", ahora);
-                    db.insert("transicion", null, v);
-                }
-                // El pulso va en cada escritura: es la ultima lectura del reloj de este arranque
-                ponerMeta(db, "pulso_wall", String.valueOf(reloj.wall));
-                ponerMeta(db, "pulso_elapsed", String.valueOf(reloj.elapsed));
-                ponerMeta(db, "pulso_boot", String.valueOf(reloj.boot));
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
+                // Escrito: la memoria pasa a reflejar lo guardado
+                if (latido) { latidoEscrito = ahora; latidoWall = ahora; }
+                pulsoEscrito = ahora;
+                pulso = reloj;
+                forzarPulso = false;
+                recienApagada = false;
+                for (SesionCerrada s : cerradas)
+                    Diag.log(c, "SESION", s.paquete + " inicio=" + s.intervalo.inicio + " fin=" + s.intervalo.fin
+                            + " dur=" + seg(s.intervalo.duracion()) + " cierre=" + s.cierre);
+                if (otroArranque) Diag.log(c, "CICLO", "otro arranque: pulso anterior " + pulsoAntes + ", ahora " + reloj);
             }
-            if (latido) latidoEscrito = ahora;
-            pulsoEscrito = ahora;
-            for (SesionCerrada s : cerradas)
-                Diag.log(c, "SESION", s.paquete + " inicio=" + s.intervalo.inicio + " fin=" + s.intervalo.fin
-                        + " dur=" + seg(s.intervalo.duracion()) + " cierre=" + s.cierre);
-            if (otroArranque) Diag.log(c, "CICLO", "otro arranque: pulso anterior " + pulso + ", ahora " + reloj);
+            abiertas = nuevasAbiertas;
+            ciclos = new ArrayList<>(motor.ciclos().values());
             avisos = trans;
+            siguiente = Cadencia.siguiente(pantalla, delante, ciclos, reloj);
+            if (siguiente == Cadencia.SIN_CONSULTA || SystemClock.elapsedRealtime() - dbUsadaElapsed >= CERRAR_DB_MS) cerrarDb();
         }
         for (Transicion t : avisos) {
             Diag.log(c, "CICLO", t.toString() + " retraso=" + seg(Math.max(0, System.currentTimeMillis() - t.wall)));
             notificar(t);
+        }
+        return siguiente;
+    }
+
+    /** Carga de la base todo el estado en memoria (al arrancar, tras un cambio de configuracion o un fallo). */
+    private void cargar(long ahora) {
+        int v = versionConfig;
+        SQLiteDatabase db = db();
+        Map<String, Long> obs = observadas(db);
+        Map<String, Long> al = new LinkedHashMap<>();
+        Map<String, ConfigRestringida> des = deseada(db, al);
+        // Se cuentan las observadas y las restringidas (desde su alta)
+        Map<String, Long> cont = new LinkedHashMap<>(obs);
+        for (Map.Entry<String, Long> a : al.entrySet()) {
+            Long o = cont.get(a.getKey());
+            cont.put(a.getKey(), o == null ? a.getValue() : Math.min(o, a.getValue()));
+        }
+        cursor = com.gordillo.modos.engine.Cursor.desde(metaLong(db, "cursor_ts", ahora - VENTANA_INICIAL_MS), meta(db, "cursor_borde", ""));
+        latidoWall = metaLong(db, "latido_wall", ReconstructorSesiones.SIN_PAUSA);
+        abiertas = abiertas(db);
+        ciclos = ciclos(db);
+        pulso = pulso(db);
+        contadas = cont;
+        altas = al;
+        deseada = des;
+        versionCargada = v;
+    }
+
+    /** La base, abierta si hacia falta; anota cuando se uso. Solo bajo CERROJO. */
+    private SQLiteDatabase db() {
+        dbUsadaElapsed = SystemClock.elapsedRealtime();
+        return LimitesDb.get(c).getWritableDatabase();
+    }
+
+    /** Libera la conexion (memoria de SQLite); quien la necesite la vuelve a abrir. Sin efecto si ya esta cerrada. */
+    private void cerrarDb() {
+        synchronized (CERROJO) {
+            LimitesDb.get(c).close();
+            dbUsadaElapsed = -1;
         }
     }
 
