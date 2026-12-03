@@ -1,10 +1,10 @@
-# Brief para continuar: Modos, después de la fase 4
+# Brief para continuar: Modos, después de la fase 5
 
-Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [INFORME-fase0.md](INFORME-fase0.md) (sobre todo PoC-2, accesibilidad y bloqueo), [INFORME-fase3.md](INFORME-fase3.md) e [INFORME-fase4.md](INFORME-fase4.md). INFORME-fase2.md es opcional. Luego revisa el código de `src/`, `engine/` y `build.ps1`.
+Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [INFORME-fase5.md](INFORME-fase5.md), [INFORME-fase4.md](INFORME-fase4.md) e [INFORME-fase3.md](INFORME-fase3.md). INFORME-fase0.md (PoC-2) e INFORME-fase2.md son opcionales. Luego revisa el código de `src/`, `engine/` y `build.ps1`.
 
 ## Contexto en tres líneas
 
-Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAWEI MatePad T10s (AGS3-W09) con Android 10 / EMUI 10.1. Cambia entre los modos juego, ahorro y noche. Se le está añadiendo un sistema de **apps restringidas con límite de uso, espera y desbloqueo por hábitos**, con un ciclo independiente por app. Se descartó Flutter; iOS será un proyecto posterior e independiente.
+Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAWEI MatePad T10s (AGS3-W09) con Android 10 / EMUI 10.1. Cambia entre los modos juego, ahorro y noche. Se le ha añadido un sistema de **apps restringidas con límite de uso, espera, desbloqueo por hábitos y bloqueo real**, con un ciclo independiente por app. Se descartó Flutter; iOS será un proyecto posterior e independiente.
 
 ## Dónde estamos
 
@@ -12,71 +12,34 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 |---|---|---|
 | 0, 1A, 1B | ✅ | `poc/fase0`, `fase-1a/estabilizacion` (3.1), `fase-1b/infraestructura` (3.2) |
 | 2. Contador en modo observación | ✅ | `fase-2/contador`, 3.3 |
-| 3. Ciclos por app (bloqueo simulado) | ✅ | `fase-3/ciclos`, 3.4 y 3.4.1 (coste en reposo reducido) |
-| 4. Hábitos y desbloqueo | ✅ | **`fase-4/habitos`**, 3.5 |
-| **5. Bloqueo real** | **Siguiente: detallar y pedir aprobación** | saldrá como `fase-5/...` desde `fase-4/habitos` |
+| 3. Ciclos por app (bloqueo simulado) | ✅ | `fase-3/ciclos`, 3.4 y 3.4.1 |
+| 4. Hábitos y desbloqueo | ✅ | `fase-4/habitos`, 3.5 |
+| 5. Bloqueo real | ✅ | **`fase-5/bloqueo`**, 3.6 (`versionCode` 10) |
+| **6. Interfaz definitiva** | **Siguiente: detallar y pedir aprobación** | saldrá como `fase-6/...` desde `fase-5/bloqueo` |
 
-- **En la tablet:** la 3.5 instalada, con `limites` activo, TikTok observado y sin apps restringidas ni hábitos. `limites.db` está en la versión 4.
-- **Repositorio:** privado, `DeaconSt/modos-tablet` en GitHub (`origin`). Cada rama sale de la anterior. Nada está fusionado con `main`.
+- **En la tablet:** la 3.6 instalada, con `limites` activo, `bloqueo` apagado, TikTok observado y sin apps restringidas ni hábitos. `limites.db` está en la versión 4. La accesibilidad de Modos solo está activa con `bloqueo` encendido.
+- **Repositorio:** privado, `DeaconSt/modos-tablet` en GitHub (`origin`). Cada rama sale de la anterior. Nada está fusionado con `main`. `fase-5/bloqueo` no está subida salvo que el usuario lo pida.
 - **Copias de trabajo:**
   - `C:\repos\modos-tablet` sigue en `fase-2/contador`.
-  - Las fases 3 y 4 se hicieron en la copia `C:\repos\modos-tablet-fase3` (`git worktree`), que ahora está en `fase-4/habitos`. Puedes seguir en ella o crear otra.
+  - Las fases 3, 4 y 5 se hicieron en la copia `C:\repos\modos-tablet-fase3` (`git worktree`), que ahora está en `fase-5/bloqueo`.
 - **Respaldo de la versión original:** `C:\repos\modos-tablet-respaldo` y la etiqueta `v3.0-base`.
-- **App sonda de la fase 0** (`com.gordillo.modos.sonda`, rama `poc/fase0`): sigue instalada, con la accesibilidad activa y el bloqueo apagado. Registra ventanas y eventos en `/sdcard/Android/data/com.gordillo.modos.sonda/files/diag/sonda-AAAAMMDD.tsv` y sirve de referencia independiente para medir tiempos. En las fases 3 y 4 confirmó los instantes calculados con pocos ms de diferencia.
+- **App sonda de la fase 0** (`com.gordillo.modos.sonda`, rama `poc/fase0`): sigue instalada, con la accesibilidad activa y su bloqueo apagado. Registra ventanas y eventos en `/sdcard/Android/data/com.gordillo.modos.sonda/files/diag/sonda-AAAAMMDD.tsv`; sigue siendo la referencia independiente de tiempos (D30).
 
-## Qué hay ya para el bloqueo real
+## Qué hay ya
 
-- **Motor (`engine/`, Java puro, 70 pruebas):**
-  - `MotorCiclos` decide DISPONIBLE o BLOQUEADO por app: bloqueo en el instante calculado, espera con reloj monotónico y entre arranques (D3), y desbloqueo por espera o por hábitos (D12).
-  - `Cadencia` decide cada cuánto consulta el contador.
-  - `Configuracion` valida los cambios.
-- **`ContadorLimites`** (hilo `limites`, dentro de `MonitorService`):
-  - Hoy es la única fuente de verdad del estado de los ciclos.
-  - Consulta cada 5 s con una app contada delante, cada 15 s en reposo y nada con la pantalla apagada.
-  - Guarda todo en una transacción y avisa con notificaciones. Hoy el bloqueo es **simulado**: «se habría bloqueado».
-- **`limites.db` v4** (`LimitesDb`): todos los accesos van bajo `ContadorLimites.CERROJO`, porque el contador cierra la base cuando no la usa.
-- **`Funciones`:** interruptores `limites` y `bloqueo` (este último sigue sin usarse), apagados por defecto.
-- **`Rescate`:**
-  - Receptor protegido por `WRITE_SECURE_SETTINGS`, así que solo lo puede usar el shell de ADB.
-  - `RESCATE` apaga `bloqueo` y `limites`; es el único desbloqueo de emergencia (D8).
-  - Además: `ESTADO`, `OBSERVAR`, `RESTRINGIR` (con `-e reglas`), `QUITAR`, `HABITO`, `QUITAR_HABITO` y `REGLA`.
+- **Motor (`engine/`, Java puro, 77 pruebas):** `MotorCiclos`, `Cadencia` (también la consulta en el instante del límite, D20), `Configuracion` (también apps protegidas, D27) e `Instantanea` (lo que el bloqueo necesita, D19).
+- **`ContadorLimites`** (hilo `limites`): única fuente de verdad. Publica la instantánea en `Bloqueo` tras cada consulta; sin acceso a uso bloquea todas las restringidas (D7) sin avanzar el cursor.
+- **Bloqueo real (`bloqueo`):** `GuardianService` (accesibilidad: Inicio + superposición; pantalla dividida y ventana flotante, D21–D23), `ControlBloqueo` (activa y repara la accesibilidad, respaldo sin Guardian, D24–D26), `Superposicion` (pantalla de bloqueo provisional), `Reparacion`.
+- **`Rescate`** (solo shell de ADB): `RESCATE` apaga `bloqueo` y `limites` y quita la accesibilidad de Modos; es el único desbloqueo de emergencia (D8). Además `FUNCION`, `ESTADO` (incluye el estado del bloqueo), `OBSERVAR`, `RESTRINGIR`, `QUITAR`, `HABITO`, `QUITAR_HABITO` y `REGLA`.
 - **`LimitesActivity`:** pantalla técnica de solo lectura.
 
-## Fase 5: lo que ya está decidido (para detallar el plan)
+## Fase 6: lo que conviene proponer (interfaz definitiva)
 
-- **Resumen del plan** (IMPLEMENTATION_PLAN §4):
-  - `GuardianService` (accesibilidad) con `GLOBAL_ACTION_HOME` y una superposición `TYPE_ACCESSIBILITY_OVERLAY` inmediata.
-  - Reparación de la configuración.
-  - Arranque desde `onServiceConnected`.
-  - Fallar cerrado (D7).
-- **Aceptación prevista:**
-  - Bloqueo en ≤ 1 s desde que se abre la app.
-  - Cubre recientes, notificación, enlace y ventana flotante.
-  - Rescate probado.
-- **Resultados de la fase 0 que lo sustentan** (INFORME-fase0 PoC-2):
-  - La superposición de accesibilidad aparece en 210 ms (685 ms justo tras pulsar Inicio).
-  - Una actividad se retrasa hasta 9 s si se pulsó Inicio hace menos de 5 s, así que la actividad de bloqueo es solo informativa.
-  - Activar la accesibilidad escribiendo `Settings.Secure` funciona sin aviso de EMUI.
-  - Forzar la detención saca la app de la lista de accesibilidad.
-  - Al arrancar, el sistema vincula la accesibilidad en unos 2 s, mucho antes que `BOOT_COMPLETED` (26–35 s).
-- **Decisiones que afectan a la fase:**
-  - D7: sin acceso a uso o a accesibilidad, las restringidas quedan bloqueadas.
-  - D8: no hay desbloqueo de emergencia en la app, solo `RESCATE` por ADB.
-  - D9: los ajustes de Modos no se protegen con accesibilidad.
-  - D10: GBox queda fuera.
-  - D1 (Device Owner) sigue pendiente hasta después de la fase 7. El bloqueo debe ir detrás de una interfaz para poder añadirlo.
-- **Puntos de diseño que conviene proponer y confirmar con el usuario:**
-  - **Fuente de verdad del estado bloqueado.**
-    - La accesibilidad detecta la app en primer plano al instante; el contador tarda hasta 5 s.
-    - Lo natural: `GuardianService` lee el estado de los ciclos que publica el contador, que está en memoria, en el mismo proceso, bajo el cerrojo.
-    - Al ver una restringida BLOQUEADA en primer plano, la saca.
-    - Para que el bloqueo en el límite sea ≤ 1 s, el contador puede programar una consulta en el instante calculado del bloqueo (la `Cadencia` ya sabe lo que falta).
-  - **Cómo se entera la accesibilidad del cambio de estado** sin volver a leer la base: una instantánea en memoria con lo bloqueado.
-  - **Qué muestra la superposición y cuándo se quita.** Por ejemplo: nombre de la app, espera restante y progreso de las reglas.
-  - **Cómo se aplica D7** cuando faltan permisos, y cómo se repara la configuración: accesibilidad, uso, `Inicio de aplicaciones`.
-  - **Interruptor `bloqueo`:** encendido solo si `limites` está encendido, y `RESCATE` apaga los dos.
-  - **Coste:** la accesibilidad recibe muchos eventos. Filtrar con `eventTypes` y `packageNames`, y no tocar la base en `onAccessibilityEvent`. R14 debe seguir dentro del criterio.
-  - **Coexistencia con la sonda:** también tiene accesibilidad; desactivarla o dejarla solo registrando durante las pruebas.
+- Resumen del plan (IMPLEMENTATION_PLAN §4): tarjeta de límites, ajustes, pantalla de bloqueo y notificación.
+- La pantalla de bloqueo actual es `Superposicion` (vistas por código): la interfaz definitiva puede sustituir su contenido sin tocar cuándo se muestra.
+- Hoy todo se configura por ADB (`Rescate`); la fase 6 debe permitir dar de alta restringidas, hábitos y reglas desde la app, con la validación de `ControlLimites` (D4, D16, D27, R-ADI-1).
+- D9: los ajustes de Modos no se protegen con accesibilidad.
+- Limitaciones conocidas de la fase 5 que la interfaz puede hacer visibles (ver INFORME-fase5): tras forzar la detención el Guardian no vuelve hasta reiniciar o actualizar (cubre el respaldo, ≤ 5 s); en pantalla dividida el bloqueo tarda unos 2,4 s por el retraso de los eventos del sistema.
 
 ## Forma de trabajar acordada con el usuario
 
@@ -113,8 +76,17 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 - **Sin Python:** para editar texto, usar `perl` o PowerShell.
 - **TikTok:** la versión actual no cambia de actividad.
 
-## Pendientes del usuario (no bloquean la fase 5)
+- **Accesibilidad (fase 5):**
+  - Tras reiniciar hay pantalla de bloqueo: se quita con `input keyevent 82` antes de abrir apps, o la app solo está delante 0,5 s.
+  - El sistema desvincula y vuelve a vincular todos los servicios de accesibilidad (Modos y la sonda a la vez) al desbloquear la pantalla tras un reinicio, y alguna vez más: 1–2,5 s sin Guardian, que cubre el respaldo.
+  - Forzar la detención deja muerta la conexión del sistema con el Guardian: al reactivar la accesibilidad queda en «Binding services» hasta reiniciar o actualizar la app (`dumpsys accessibility`).
+  - La shell no puede desactivar componentes de Modos (`pm disable` da `SecurityException`).
+  - `am start --windowingMode 5` abre una ventana flotante; la pantalla dividida se consigue con el botón de la tarjeta en recientes. Una tarea que ya estuvo en ventana flotante vuelve así: `am force-stop` de la app de prueba antes de repetir.
+- **Pruebas del motor:** `ReconstructorSesionesPruebas.pruebaFase0EnTrozosIgualQueDeUnaVez` tarda unos 3 min; `.\build.ps1` completo, unos 4–5 min.
 
+## Pendientes del usuario (no bloquean la fase 6)
+
+- B3b (fase 5): tocar una notificación real de una app restringida y bloqueada (EMUI no deja notificación al hacer capturas, y por ADB no se pudo generar una que abra otra app).
 - E5 (ventana flotante y pantalla dividida, que confirma D2) y E8 (cambio de hora), a mano y con marcadores por ADB.
 - R5 y R11 (revisión visual).
 - Revisar el registro de 24 h de la sonda.

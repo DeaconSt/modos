@@ -23,6 +23,7 @@ import com.gordillo.modos.engine.Cadencia;
 import com.gordillo.modos.engine.Ciclo;
 import com.gordillo.modos.engine.ConfigRestringida;
 import com.gordillo.modos.engine.EventoUso;
+import com.gordillo.modos.engine.Instantanea;
 import com.gordillo.modos.engine.Lote;
 import com.gordillo.modos.engine.MotorCiclos;
 import com.gordillo.modos.engine.ReconstructorSesiones;
@@ -96,6 +97,9 @@ final class ContadorLimites {
     private int boot = Integer.MIN_VALUE;
     private long latidoEscrito, pulsoEscrito, dbUsadaElapsed = -1;
     private boolean pantalla = true, recienApagada, forzarPulso;
+    /** Sin acceso a los datos de uso (D7): todas las restringidas bloqueadas hasta que vuelva. */
+    private boolean sinUso;
+    private static final int ID_SIN_USO = 999;
 
     ContadorLimites(Context c) { this.c = c.getApplicationContext(); }
 
@@ -134,6 +138,7 @@ final class ContadorLimites {
     void detener() {
         activo = false;
         if (actual == this) actual = null;
+        Bloqueo.publicar(null);   // sin contador no hay estado: un bloqueador que arranque espera a la primera
         if (hilo == null) return;
         try { c.unregisterReceiver(receptor); } catch (Exception ignored) {}
         receptor = null;
@@ -195,6 +200,17 @@ final class ContadorLimites {
             if (boot == Integer.MIN_VALUE) boot = boot(c);   // no cambia mientras viva el proceso
             Reloj reloj = new Reloj(ahora, SystemClock.elapsedRealtime(), boot);
             if (versionCargada != versionConfig) cargar(ahora);
+            // D19: la primera instantanea sale de lo guardado, antes de consultar (el bloqueador espera por ella)
+            if (Bloqueo.actual() == null) Bloqueo.publicar(Instantanea.de(ciclos, deseada.keySet(), null, false, reloj));
+            // D7: sin acceso a los datos de uso no se puede contar: todas las restringidas quedan bloqueadas. No se
+            // consulta (el cursor no avanza), asi que al volver el acceso se recupera lo ocurrido de forma retroactiva
+            if (!deseada.isEmpty() && !Reparacion.accesoUso(c)) {
+                Bloqueo.publicar(Instantanea.de(ciclos, deseada.keySet(), null, true, reloj));
+                if (!sinUso) { sinUso = true; Diag.log(c, "LIMITES", "sin acceso a uso: restringidas bloqueadas (D7)"); avisoSinUso(true); }
+                cerrarDb();
+                return pantalla ? Cadencia.REPOSO_MS : Cadencia.SIN_CONSULTA;
+            }
+            if (sinUso) { sinUso = false; Diag.log(c, "LIMITES", "acceso a uso recuperado"); avisoSinUso(false); }
             if (contadas.isEmpty() && ciclos.isEmpty()) {
                 cerrarDb();
                 return Cadencia.SIN_CONSULTA;   // nada que contar: configCambiada() lo despierta
@@ -322,7 +338,22 @@ final class ContadorLimites {
             }
             contadas = nuevas;
             avisos = trans;
-            siguiente = Cadencia.siguiente(pantalla, delante, ciclos, reloj);
+            // Fase 5: instantanea para el bloqueo (D19) y lo que le queda a la restringida de delante (D20)
+            Set<String> restringidasDelante = new LinkedHashSet<>();
+            long restanteDelante = Cadencia.SIN_LIMITE_DELANTE;
+            for (SesionAbierta a : nuevasAbiertas) {
+                if (a.pausa != ReconstructorSesiones.SIN_PAUSA || !deseada.containsKey(a.paquete)) continue;
+                restringidasDelante.add(a.paquete);
+                Ciclo k = motor.ciclos().get(a.paquete);
+                if (k == null || k.estado != Ciclo.Estado.DISPONIBLE) continue;
+                long falta = MotorCiclos.restante(k, a.inicio, ahora);
+                restanteDelante = restanteDelante < 0 ? falta : Math.min(restanteDelante, falta);
+            }
+            Bloqueo.publicar(Instantanea.de(ciclos, deseada.keySet(), restringidasDelante, false, reloj));
+            siguiente = Cadencia.siguiente(pantalla, delante, ciclos, reloj, restanteDelante);
+            // D26: sin Guardian, el respaldo solo ve lo de delante por el contador: cadencia rapida mientras haya bloqueos
+            if (pantalla && hayBloqueo && !GuardianService.conectado() && Funciones.activa(c, Funciones.BLOQUEO))
+                siguiente = siguiente == Cadencia.SIN_CONSULTA ? Cadencia.RAPIDA_MS : Math.min(siguiente, Cadencia.RAPIDA_MS);
             if (siguiente == Cadencia.SIN_CONSULTA || SystemClock.elapsedRealtime() - dbUsadaElapsed >= CERRAR_DB_MS) cerrarDb();
         }
         for (Transicion t : avisos) {
@@ -399,10 +430,19 @@ final class ContadorLimites {
     // ---------- avisos (el bloqueo sigue siendo simulado hasta la fase 5) ----------
 
     private void notificar(Transicion t) {
-        String titulo, texto = "Bloqueo simulado - ciclo " + t.ciclo;
+        // D29: con el bloqueo real encendido el aviso dice hasta cuando; si no, sigue siendo simulado
+        boolean real = Funciones.activa(c, Funciones.BLOQUEO);
+        String titulo, texto = real ? "Ciclo " + t.ciclo : "Bloqueo simulado - ciclo " + t.ciclo;
         switch (t.tipo) {
             case AVISO: titulo = "Quedan 2 minutos de " + nombre(c, t.paquete); break;
-            case BLOQUEO: titulo = nombre(c, t.paquete) + " se habria bloqueado"; break;
+            case BLOQUEO: {
+                if (!real) { titulo = nombre(c, t.paquete) + " se habria bloqueado"; break; }
+                String espera = campo(t.detalle, "espera");
+                long fin = t.wall + (espera == null ? 0 : Long.parseLong(espera));
+                titulo = nombre(c, t.paquete) + " bloqueada hasta las "
+                        + new java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(new java.util.Date(fin));
+                break;
+            }
             case REGLA_CUMPLIDA: {
                 // detalle: "habito=<paquete> objetivo=<ms> faltan=<habito>=<ms>,... | -"
                 String habito = campo(t.detalle, "habito"), faltan = campo(t.detalle, "faltan");
@@ -436,6 +476,21 @@ final class ContadorLimites {
             nm.notify(1000 + (t.paquete.hashCode() & 0xFFFF), n);
         } catch (Exception ex) {
             Diag.error(c, "LIMITES", "no se pudo notificar " + t, ex);
+        }
+    }
+
+    /** Notificacion fija mientras falte el acceso a uso (D7); se quita al recuperarlo. */
+    private void avisoSinUso(boolean mostrar) {
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (!mostrar) { nm.cancel(ID_SIN_USO); return; }
+            nm.createNotificationChannel(new NotificationChannel(CANAL, "Limites de uso", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.notify(ID_SIN_USO, new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_game)
+                    .setContentTitle("Modos no tiene acceso a los datos de uso")
+                    .setContentText("Las apps restringidas quedan bloqueadas hasta que se restablezca")
+                    .setOngoing(true).build());
+        } catch (Exception e) {
+            Diag.error(c, "LIMITES", "no se pudo avisar del acceso a uso", e);
         }
     }
 

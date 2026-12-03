@@ -19,9 +19,21 @@ public final class Funciones {
 
     public static boolean activa(Context c, String f) { return prefs(c).getBoolean(f, false); }
 
-    public static void poner(Context c, String f, boolean on) {
-        prefs(c).edit().putBoolean(f, on).commit();
-        Diag.log(c, "FUNCION", f + "=" + on);
+    /**
+     * D24: bloqueo solo con limites encendido (si no, se rechaza y devuelve false); apagar limites apaga tambien el
+     * bloqueo. Quien escucha las preferencias (MonitorService, GuardianService) activa o quita la accesibilidad.
+     */
+    public static boolean poner(Context c, String f, boolean on) {
+        if (BLOQUEO.equals(f) && on && !activa(c, LIMITES)) {
+            Diag.log(c, "FUNCION", "RECHAZADO: bloqueo=true necesita limites=true");
+            return false;
+        }
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean(f, on);
+        boolean arrastra = LIMITES.equals(f) && !on && activa(c, BLOQUEO);
+        if (arrastra) e.putBoolean(BLOQUEO, false);
+        e.commit();
+        Diag.log(c, "FUNCION", f + "=" + on + (arrastra ? " (y bloqueo=false)" : ""));
+        return true;
     }
 
     public static String estado(Context c) {

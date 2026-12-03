@@ -16,6 +16,7 @@ import java.util.Collection;
  */
 public final class Cadencia {
     public static final long RAPIDA_MS = 5000, REPOSO_MS = 15000, SIN_CONSULTA = -1;
+    public static final long SIN_LIMITE_DELANTE = -1;
     /** Margen tras el fin de una espera para que el desbloqueo ya se cumpla al consultar. */
     static final long MARGEN_MS = 50;
 
@@ -27,7 +28,23 @@ public final class Cadencia {
      * @return ms hasta la siguiente consulta, o SIN_CONSULTA
      */
     public static long siguiente(boolean pantalla, boolean contadaDelante, Collection<Ciclo> ciclos, Reloj ahora) {
-        if (contadaDelante) return pantalla ? RAPIDA_MS : REPOSO_MS;
+        return siguiente(pantalla, contadaDelante, ciclos, ahora, SIN_LIMITE_DELANTE);
+    }
+
+    /**
+     * Igual, pero con lo que le queda a la restringida de delante hasta su limite (D20): la consulta se hace justo
+     * en el instante calculado del bloqueo (+ MARGEN_MS) si llega antes que la cadencia rapida, para que el bloqueo
+     * real se aplique en menos de 1 s.
+     *
+     * @param restanteDelante ms hasta el limite de la restringida en primer plano, o SIN_LIMITE_DELANTE
+     */
+    public static long siguiente(boolean pantalla, boolean contadaDelante, Collection<Ciclo> ciclos, Reloj ahora,
+                                 long restanteDelante) {
+        if (contadaDelante) {
+            if (!pantalla) return REPOSO_MS;
+            if (restanteDelante >= 0) return Math.min(RAPIDA_MS, restanteDelante + MARGEN_MS);
+            return RAPIDA_MS;
+        }
         long d = pantalla ? REPOSO_MS : SIN_CONSULTA;
         if (ciclos != null) for (Ciclo c : ciclos) {
             long hasta;

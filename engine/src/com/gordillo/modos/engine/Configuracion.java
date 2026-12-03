@@ -42,6 +42,15 @@ public final class Configuracion {
                 + " ms; los habitos no adelantaran el desbloqueo" : null;
     }
 
+    /**
+     * D27: no se pueden restringir las apps sin las que la tablet deja de poder usarse o de poder salir de un bloqueo
+     * (la propia Modos, la interfaz del sistema, los escritorios y los teclados activos). La lista la da la plataforma.
+     */
+    public static String validarNoProtegida(String paquete, Set<String> protegidas) {
+        return protegidas != null && protegidas.contains(paquete)
+                ? paquete + " es una app del sistema protegida: no se puede restringir" : null;
+    }
+
     public static String validarQuitarRestringida(String paquete, Map<String, Ciclo> ciclos) {
         return bloqueada(paquete, ciclos) ? "bloqueo activo: no se puede quitar " + paquete + " de la lista" : null;
     }

@@ -52,8 +52,11 @@ public class MonitorService extends Service {
     private boolean avisado80 = false;
     /** Contador de limites (hilo propio "limites"), solo con Funciones.LIMITES activa. */
     private ContadorLimites contador;
+    /** Bloqueo real (fase 5): accesibilidad, reparacion y respaldo; solo con Funciones.BLOQUEO activa. */
+    private ControlBloqueo bloqueo;
     private final SharedPreferences.OnSharedPreferenceChangeListener cambioFunciones = (sp, clave) -> {
         if (Funciones.LIMITES.equals(clave)) sincronizarContador();
+        if (Funciones.LIMITES.equals(clave) || Funciones.BLOQUEO.equals(clave)) sincronizarBloqueo();
     };
 
     private final BroadcastReceiver bateria = new BroadcastReceiver() {
@@ -106,9 +109,17 @@ public class MonitorService extends Service {
         trabajo.post(tick);
         try {
             contador = new ContadorLimites(this);
+            bloqueo = new ControlBloqueo(this);
             Funciones.prefs(this).registerOnSharedPreferenceChangeListener(cambioFunciones);
         } catch (Exception e) { Diag.error(this, "LIMITES", "no se pudo preparar el contador", e); }
         sincronizarContador();
+        sincronizarBloqueo();
+    }
+
+    /** Arranca o para el lado del bloqueo segun los interruptores. Un fallo aqui no afecta a los modos. */
+    private void sincronizarBloqueo() {
+        try { if (bloqueo != null) bloqueo.sincronizar(); }
+        catch (Exception e) { Diag.error(this, "BLOQUEO", "no se pudo sincronizar el bloqueo", e); }
     }
 
     /** Arranca o para el contador segun el interruptor. Un fallo aqui no afecta a los modos. */
@@ -286,6 +297,7 @@ public class MonitorService extends Service {
         try {
             Funciones.prefs(this).unregisterOnSharedPreferenceChangeListener(cambioFunciones);
             if (contador != null) contador.detener();
+            if (bloqueo != null) bloqueo.parar();
         } catch (Exception ignored) {}
         try { unregisterReceiver(bateria); } catch (Exception ignored) {}
         if (overlay != null) try { getSystemService(WindowManager.class).removeView(overlay); } catch (Exception ignored) {}

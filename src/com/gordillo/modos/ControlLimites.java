@@ -99,6 +99,10 @@ final class ControlLimites {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             Map<String, ConfigRestringida> actual = ContadorLimites.deseada(db, null);
             ConfigRestringida antes = actual.get(paquete);
+            if (antes == null) {
+                String protegida = Configuracion.validarNoProtegida(paquete, Reparacion.protegidas(c));   // D27
+                if (protegida != null) return "RECHAZADO: " + protegida;
+            }
             ConfigRestringida nueva = new ConfigRestringida(paquete, limiteMs, esperaMs, reglas != null ? reglas : antes == null ? null : antes.reglas);
             String error = Configuracion.validarRestringida(nueva, actual, ContadorLimites.habitos(db), ciclos(db));
             if (error != null) return "RECHAZADO: " + error;
@@ -276,6 +280,10 @@ final class ControlLimites {
         if (obs.isEmpty() && deseada.isEmpty()) r.add("sin apps observadas ni restringidas");
         r.add("cursor_ts=" + ContadorLimites.meta(db, "cursor_ts", "-") + " latido_wall=" + ContadorLimites.meta(db, "latido_wall", "-")
                 + " pulso=" + ContadorLimites.pulso(db) + " reloj=" + reloj + " abiertas=" + abiertas.keySet());
+        // Fase 5: estado del bloqueo real
+        r.add("bloqueo=" + Funciones.activa(c, Funciones.BLOQUEO) + " guardian=" + GuardianService.conectado()
+                + " accesibilidad=" + Reparacion.accesibilidadActiva(c) + " uso=" + Reparacion.accesoUso(c)
+                + " instantanea=" + Bloqueo.actual());
         return r;
     }
 

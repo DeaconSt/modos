@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gordillo.modos" android:versionCode="9" android:versionName="3.5">
+    package="com.gordillo.modos" android:versionCode="10" android:versionName="3.6">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -24,6 +24,14 @@
         <activity android:name=".LimitesActivity" android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS" />
         <service android:name=".MonitorService" android:exported="false" />
+        <!-- Bloqueo real (fase 5): solo el sistema puede vincularlo; Modos lo activa y lo quita segun el interruptor bloqueo -->
+        <service android:name=".GuardianService" android:exported="true" android:label="@string/guardian_nombre"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guardian" />
+        </service>
         <service android:name=".ModeTile" android:exported="true" android:label="Modo juego"
             android:icon="@drawable/ic_game"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

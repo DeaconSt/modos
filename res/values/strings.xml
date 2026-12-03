@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guardian_nombre">Modos: bloqueo de apps</string>
+    <string name="guardian_desc">Saca de la pantalla las apps restringidas mientras están bloqueadas. Solo mira qué app está delante; no lee lo que escribes.</string>
+</resources>

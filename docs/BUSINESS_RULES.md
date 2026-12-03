@@ -101,5 +101,17 @@ Cada app tiene su propio ciclo. Nada de una app modifica el estado de otra.
 | D16 | Reglas cuya suma de objetivos es ≥ la espera: se aceptan, con aviso de que no adelantarán el desbloqueo | **Confirmada** (2026-12-02) |
 | D17 | El progreso es retroactivo como el consumo; tras un reinicio la sesión de hábito se cierra en el último latido | **Confirmada** (2026-12-02) |
 | D18 | El uso de la restringida tras un desbloqueo por hábitos cuenta en el ciclo nuevo | **Confirmada** (2026-12-02) |
+| D19 | El estado «bloqueada» sale solo del contador, que publica una instantánea en memoria que no cambia (`engine.Instantanea`); el bloqueador la lee sin cerrojo ni base. Sin instantánea todavía, la app se revisa en cuanto llega la primera | **Confirmada** (2026-12-03) |
+| D20 | Con una restringida delante, el contador consulta justo en el instante calculado de su límite (+ 50 ms) para bloquear en ≤ 1 s | **Confirmada** (2026-12-03) |
+| D21 | Al ver una app bloqueada: Inicio y superposición de accesibilidad con la hora de fin y el progreso de las reglas; «Entendido» la cierra solo si la app ya no está en pantalla; sin actividad de bloqueo hasta la fase 6 | **Confirmada** (2026-12-03) |
+| D22 | La accesibilidad solo recibe cambios de ventana, no lee contenido, solo pide la lista de ventanas con alguna app bloqueada y nunca toca la base | **Confirmada** (2026-12-03) |
+| D23 | Ventana flotante, pantalla dividida y vídeo flotante se bloquean si la app tiene cualquier ventana visible. En pantalla dividida se deshace la división antes de Inicio; si la app sigue visible tras los reintentos, la superposición cubre solo su ventana (añadido tras la prueba B3d, para no dejar la tablet inservible) | **Confirmada** (2026-12-03) |
+| D24 | `bloqueo` solo con `limites`; encenderlo añade Modos a la accesibilidad y apagarlo (o `RESCATE`, o apagar `limites`) la quita | **Confirmada** (2026-12-03) |
+| D25 | Con `bloqueo` encendido, si alguien desactiva la accesibilidad de Modos se vuelve a activar sola | **Confirmada** (2026-12-03) |
+| D26 | Fallar cerrado: sin acceso a uso, todas las restringidas bloqueadas con notificación fija; sin accesibilidad, respaldo desde el servicio en primer plano (escritorio + superposición de app, ≤ 5 s); «Inicio de aplicaciones» no se puede comprobar | **Confirmada** (2026-12-03) |
+| D27 | No se pueden restringir Modos, la interfaz del sistema, los escritorios ni los teclados activos; Ajustes sí | **Confirmada** (2026-12-03) |
+| D28 | El servicio de accesibilidad arranca el servicio en primer plano; `BootReceiver` queda de respaldo | **Confirmada** (2026-12-03) |
+| D29 | Con `bloqueo` encendido el aviso dice «X bloqueada hasta las HH:MM»; con él apagado sigue siendo simulado | **Confirmada** (2026-12-03) |
+| D30 | La sonda de la fase 0 sigue activa durante las pruebas, solo registrando, como referencia independiente | **Confirmada** (2026-12-03) |
 
-D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3, y D12–D18 con el plan de la fase 4. D2 sigue pendiente de verificar con la prueba E5.
+D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3, D12–D18 con el plan de la fase 4 y D19–D30 con el plan de la fase 5. D2 sigue pendiente de verificar con la prueba E5; la fase 5 comprobó que la ventana flotante y la pantalla dividida se ven como ventanas de la app (B3d).

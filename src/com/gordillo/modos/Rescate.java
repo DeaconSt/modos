@@ -43,6 +43,8 @@ public class Rescate extends BroadcastReceiver {
             case RESCATE:
                 Funciones.poner(c, Funciones.BLOQUEO, false);
                 Funciones.poner(c, Funciones.LIMITES, false);
+                // Por si el servicio no esta vivo para oir el cambio: la accesibilidad de Modos se quita aqui tambien
+                Reparacion.quitarAccesibilidad(c, "rescate");
                 Diag.log(c, "RESCATE", "bloqueo y limites apagados desde ADB");
                 break;
             case FUNCION: {

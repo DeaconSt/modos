@@ -13,8 +13,8 @@ Plan aprobado por el usuario el 2026-12-02. Cada fase va en su rama `fase-N/...`
 | 2. Contador en modo observación | ✅ (ver [INFORME-fase2.md](INFORME-fase2.md)) | `fase-2/contador`, v3.3 |
 | 3. Ciclos por app (bloqueo simulado) | ✅ (ver [INFORME-fase3.md](INFORME-fase3.md)) | `fase-3/ciclos`, v3.4 y v3.4.1 (R14) |
 | 4. Hábitos y desbloqueo | ✅ (ver [INFORME-fase4.md](INFORME-fase4.md)) | `fase-4/habitos`, v3.5 |
-| **5. Bloqueo real** | **Siguiente** (pendiente de aprobación) | |
-| 6. Interfaz definitiva | Pendiente | |
+| 5. Bloqueo real | ✅ (ver [INFORME-fase5.md](INFORME-fase5.md)) | `fase-5/bloqueo`, v3.6 |
+| **6. Interfaz definitiva** | **Siguiente** (pendiente de aprobación) | |
 | 7. Resistencia en EMUI (72 h) | Pendiente | |
 | 8. Cierre y entrega de la especificación para iOS | Pendiente | |
 
@@ -64,7 +64,7 @@ Plan aprobado por el usuario el 2026-12-02. Cada fase va en su rama `fase-N/...`
 
 - **3. Ciclos por app:** `MotorCiclos` (BUSINESS_RULES §2, §4, §6), tablas de configuración deseada/congelada y ciclos, pantalla técnica mínima, notificación "se habría bloqueado". Aceptación: ejemplos 1, 2, 6, 7 y 8 de BUSINESS_RULES §7 en pruebas y en la tablet (límites de 1 min y esperas de 3 min en modo de pruebas).
 - **4. Hábitos:** reglas por pareja, progreso solo durante el bloqueo, desbloqueo por cualquiera de las dos condiciones. Aceptación: ejemplos 3, 4 y 5.
-- **5. Bloqueo real:** `GuardianService` (accesibilidad) con `GLOBAL_ACTION_HOME` + superposición inmediata, reparación de configuración, arranque desde `onServiceConnected`, fallar cerrado (D7). Aceptación: bloqueo ≤ 1 s desde inicio, recientes, notificación, enlace y ventana flotante; rescate probado.
+- **5. Bloqueo real:** `GuardianService` (accesibilidad) con `GLOBAL_ACTION_HOME` + superposición inmediata, reparación de configuración, arranque desde `onServiceConnected`, fallar cerrado (D7). Aceptación: bloqueo ≤ 1 s desde inicio, recientes, notificación, enlace y ventana flotante; rescate probado. Hecho en la 3.6: D19–D30 (BUSINESS_RULES §8), resultados en INFORME-fase5.
 - **6. Interfaz definitiva:** tarjeta de límites, ajustes, pantalla de bloqueo, notificación.
 - **7. Resistencia:** 72 h de uso real.
 - **8. Cierre:** especificación y vectores de prueba en texto para iOS.
