@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private Ui.Anillo anillo;
     private TextView chipModo, statTemp, statSalud, statRam, statCarga, aviso;
     private final Map<String, LinearLayout> tarjetas = new LinkedHashMap<>();
+    private TarjetaLimites limites;   // fase 6 (D31): solo lee el sistema de limites
 
     private final BroadcastReceiver recv = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { pintarBateria(i); }
@@ -75,6 +76,10 @@ public class MainActivity extends Activity {
         tarjetas.put(Modes.NOCHE, tarjeta(Modes.NOCHE, "Brillo minimo, filtro de luz azul y No molestar"));
         for (LinearLayout t : tarjetas.values()) root.addView(t, lp(dp(12)));
 
+        // --- Limites de uso (fase 6) ---
+        limites = new TarjetaLimites(this);
+        root.addView(limites, lp(dp(12)));
+
         aviso = Ui.texto(this, "", 14, Ui.TEXT_2, false);
         aviso.setGravity(Gravity.CENTER);
         aviso.setPadding(0, dp(4), 0, dp(16));
@@ -102,9 +107,10 @@ public class MainActivity extends Activity {
         Intent i = registerReceiver(recv, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (i != null) pintarBateria(i);
         pintarModo();
+        limites.empezar();
     }
 
-    @Override protected void onPause() { super.onPause(); unregisterReceiver(recv); }
+    @Override protected void onPause() { super.onPause(); unregisterReceiver(recv); limites.parar(); }
 
     /** El cambio de modo se hace fuera del hilo principal (liberar RAM puede tardar); el resultado se pinta al terminar. */
     private void aplicar(String modo) {

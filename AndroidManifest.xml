@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.gordillo.modos" android:versionCode="12" android:versionName="3.6.2">
+    package="com.gordillo.modos" android:versionCode="13" android:versionName="3.7">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -20,8 +20,12 @@
             </intent-filter>
         </activity>
         <activity android:name=".ConfigActivity" android:exported="false" />
-        <!-- Pantalla tecnica de limites (fase 3): solo la abre la propia app o el shell de ADB -->
+        <!-- Limites (fase 6): pantalla, editor y detalles tecnicos. Exportadas solo para el shell de ADB (pruebas) -->
         <activity android:name=".LimitesActivity" android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
+        <activity android:name=".EditorRestringidaActivity" android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
+        <activity android:name=".DetallesLimitesActivity" android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS" />
         <service android:name=".MonitorService" android:exported="false" />
         <!-- Bloqueo real (fase 5): solo el sistema puede vincularlo; Modos lo activa y lo quita segun el interruptor bloqueo -->

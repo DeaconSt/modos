@@ -66,7 +66,10 @@ public class GuardianService extends AccessibilityService implements Bloqueo.Blo
             if (!activo) { apagar("conectado sin bloqueo"); return; }
             instancia = this;
             ControlBloqueo.guardianConectado();
-            sup = new Superposicion(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, this::entendido);
+            sup = new Superposicion(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, new Superposicion.Acciones() {
+                @Override public void entendido() { GuardianService.this.entendido(); }
+                @Override public void abrir(Intent i) { abrirDesdeBloqueo(i); }
+            });
             Funciones.prefs(this).registerOnSharedPreferenceChangeListener(cambioFunciones);
             Bloqueo.escuchar(this);
             // D28: el sistema vincula la accesibilidad mucho antes que BOOT_COMPLETED
@@ -214,6 +217,17 @@ public class GuardianService extends AccessibilityService implements Bloqueo.Blo
         } catch (Throwable x) {
             Diag.error(this, "GUARDIAN", "fallo en Entendido", x);
             quitarSuperposicion();
+        }
+    }
+
+    /** Boton de la pantalla de bloqueo (habito o ajuste del sistema, D37): quita la superposicion y lo abre. */
+    private void abrirDesdeBloqueo(Intent i) {
+        try {
+            Diag.log(this, "BLOQUEO", "abrir desde la pantalla de bloqueo: " + (i.getComponent() != null ? i.getComponent().getPackageName() : i.getAction()));
+            quitarSuperposicion();
+            startActivity(i);
+        } catch (Throwable x) {
+            Diag.error(this, "GUARDIAN", "no se pudo abrir " + i, x);
         }
     }
 

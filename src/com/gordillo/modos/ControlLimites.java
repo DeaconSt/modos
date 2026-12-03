@@ -56,6 +56,101 @@ final class ControlLimites {
         synchronized (ContadorLimites.CERROJO) { try { return reglaSin(c, restringida, habito, objetivoMs); } finally { ContadorLimites.configCambiada(); } }
     }
 
+    // ---- interfaz (fase 6) ----
+
+    /** Alta o cambio desde la app: los rangos de D34 y, despues, la misma validacion que por ADB. */
+    static String restringirUi(Context c, String paquete, long limiteMs, long esperaMs, Map<String, Long> reglas) {
+        String rango = Configuracion.validarRangos(new ConfigRestringida(paquete, limiteMs, esperaMs, reglas));
+        return registrarUi(c, rango != null ? "RECHAZADO: " + rango : restringir(c, paquete, limiteMs, esperaMs, reglas));
+    }
+
+    static String quitarUi(Context c, String paquete) { return registrarUi(c, quitar(c, paquete)); }
+
+    static String habitoUi(Context c, String paquete, boolean poner) { return registrarUi(c, habito(c, paquete, poner)); }
+
+    /** Los cambios hechos desde la app quedan en Diag igual que los de ADB (Rescate), marcados como de la app. */
+    private static String registrarUi(Context c, String r) {
+        Diag.log(c, "CONFIG", "desde la app: " + r);
+        return r;
+    }
+
+    /** D35: apagar `limites` o `bloqueo` desde la app solo sin ninguna app bloqueada. Encender, siempre. */
+    static String ponerFuncionUi(Context c, String f, boolean on) {
+        synchronized (ContadorLimites.CERROJO) {
+            if (!on) {
+                String error = Configuracion.validarApagar(ciclos(LimitesDb.get(c).getReadableDatabase()));
+                if (error != null) { Diag.log(c, "FUNCION", "RECHAZADO desde la app: " + f + "=false (" + error + ")"); return "RECHAZADO: " + error; }
+            }
+        }
+        return Funciones.poner(c, f, on) ? null : "RECHAZADO: " + f + " necesita los limites activos";
+    }
+
+    /** Estado de una app restringida para la interfaz. */
+    static final class VistaApp {
+        String paquete;
+        boolean conCiclo, bloqueada, enUso, pendiente;
+        boolean sinUso;   // sin acceso a datos de uso: no se cuenta y queda bloqueada (D7/D26)
+        int ciclo;
+        long consumo, limite, espera, restante, finWall;
+        Map<String, Long> reglas = new LinkedHashMap<>(), progreso = new LinkedHashMap<>();
+        Set<String> cumplidas = new LinkedHashSet<>();
+        ConfigRestringida deseada;
+    }
+
+    static final class Vista {
+        final List<VistaApp> apps = new ArrayList<>();
+        final List<String> habitos = new ArrayList<>();
+        boolean hayBloqueadas;
+    }
+
+    static Vista vista(Context c) {
+        synchronized (ContadorLimites.CERROJO) {
+            Vista v = new Vista();
+            SQLiteDatabase db = LimitesDb.get(c).getReadableDatabase();
+            Reloj reloj = ContadorLimites.reloj(c);
+            Map<String, SesionAbierta> abiertas = new LinkedHashMap<>();
+            for (SesionAbierta a : ContadorLimites.abiertas(db)) abiertas.put(a.paquete, a);
+            Map<String, Ciclo> ciclos = ciclos(db);
+            boolean sinUso = !Reparacion.accesoUso(c);
+            for (ConfigRestringida d : ContadorLimites.deseada(db, null).values()) {
+                VistaApp a = new VistaApp();
+                a.paquete = d.paquete;
+                a.deseada = d;
+                a.sinUso = sinUso;
+                Ciclo k = ciclos.get(d.paquete);
+                ConfigRestringida cfg = k != null ? k.config : d;
+                a.limite = cfg.limiteMs;
+                a.espera = cfg.esperaMs;
+                a.reglas.putAll(cfg.reglas);
+                if (k != null) {
+                    a.conCiclo = true;
+                    a.ciclo = k.numero;
+                    a.consumo = k.consumo;
+                    a.bloqueada = k.estado == Ciclo.Estado.BLOQUEADO;
+                    a.pendiente = !k.config.equals(d);
+                    for (String h : cfg.reglas.keySet()) a.progreso.put(h, k.progreso(h));
+                    a.cumplidas.addAll(k.cumplidas);
+                    if (a.bloqueada) {
+                        a.restante = k.esperaRestante(reloj);
+                        a.finWall = reloj.wall + a.restante;
+                        v.hayBloqueadas = true;
+                    } else {
+                        SesionAbierta s = abiertas.get(d.paquete);
+                        long desde = s != null && s.pausa == ReconstructorSesiones.SIN_PAUSA ? s.inicio : -1;
+                        a.enUso = desde >= 0;
+                        a.restante = MotorCiclos.restante(k, desde, reloj.wall);
+                        a.consumo = Math.max(0, a.limite - a.restante);
+                    }
+                } else {
+                    a.restante = a.limite;
+                }
+                v.apps.add(a);
+            }
+            v.habitos.addAll(ContadorLimites.habitos(db));
+            return v;
+        }
+    }
+
     static List<String> estado(Context c) {
         synchronized (ContadorLimites.CERROJO) { return estadoSin(c); }
     }

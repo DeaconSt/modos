@@ -27,7 +27,7 @@ import java.util.Map;
  *       el resultado (o "RECHAZADO: motivo") queda en el diagnostico como CONFIG
  *   adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.ESTADO
  *       escribe el estado en el diagnostico: totales de las observadas, ciclos y ultimas transiciones
- *   adb shell am start -n com.gordillo.modos/.LimitesActivity
+ *   adb shell am start -n com.gordillo.modos/.LimitesActivity   (o .DetallesLimitesActivity)
  *       pantalla tecnica de solo lectura con el mismo estado
  */
 public class Rescate extends BroadcastReceiver {

@@ -113,5 +113,15 @@ Cada app tiene su propio ciclo. Nada de una app modifica el estado de otra.
 | D28 | El servicio de accesibilidad arranca el servicio en primer plano; `BootReceiver` queda de respaldo | **Confirmada** (2026-12-03) |
 | D29 | Con `bloqueo` encendido el aviso dice «X bloqueada hasta las HH:MM»; con él apagado sigue siendo simulado | **Confirmada** (2026-12-03) |
 | D30 | La sonda de la fase 0 sigue activa durante las pruebas, solo registrando, como referencia independiente | **Confirmada** (2026-12-03) |
+| D31 | Tarjeta «Límites de uso» en la pantalla principal (debajo de los modos): una línea por app con su consumo o «bloqueada hasta …»; con `limites` apagado, tarjeta compacta para activarlo. Solo lee, en un hilo aparte y mientras la pantalla está visible | **Confirmada** (2026-12-03) |
+| D32 | Pantalla «Límites»: restringidas con estado y reglas, catálogo de hábitos, interruptores y permisos; la pantalla técnica queda como «Detalles técnicos» | **Confirmada** (2026-12-03) |
+| D33 | Alta y edición desde la app con selector de apps (sin protegidas ni las del otro grupo), límite y espera con valores rápidos o propios y objetivo por hábito; siempre validado por `ControlLimites`, y los cambios a mitad de ciclo se muestran como «próximo ciclo» | **Confirmada** (2026-12-03) |
+| D34 | Rangos desde la app: límite 1 min–12 h, espera 1 min–24 h, objetivo 1 min–4 h (los segundos, solo por ADB para pruebas) | **Confirmada** (2026-12-03) |
+| D35 | Desde la app se puede encender `limites` y `bloqueo` siempre; apagarlos o quitar una app solo sin ninguna app bloqueada. `RESCATE` por ADB sigue siendo el único desbloqueo de emergencia | **Confirmada** (2026-12-03) |
+| D36 | La pantalla de límites muestra el estado de los permisos (uso, superposición, accesibilidad) con botones a los ajustes del sistema, y un recordatorio de «Inicio de aplicaciones» | **Confirmada** (2026-12-03) |
+| D37 | Pantalla de bloqueo definitiva: icono, hora de fin y cuenta atrás (se refresca cada segundo solo mientras se ve), progreso por regla con botón «Abrir <hábito>» y «Entendido»; sin acceso a uso, botón para concederlo | **Confirmada** (2026-12-03) |
+| D38 | Avisos con textos definitivos; al tocarlos se abre la pantalla de límites y el de bloqueo ofrece «Abrir <hábito>». La notificación fija de los modos no se toca | **Confirmada** (2026-12-03) |
+| D39 | Las apps observadas (fase 2) no aparecen en la interfaz; siguen por ADB | **Confirmada** (2026-12-03) |
+| D40 | Sin PIN ni protección de los ajustes de Modos (mantiene D9) | **Confirmada** (2026-12-03) |
 
-D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3, D12–D18 con el plan de la fase 4 y D19–D30 con el plan de la fase 5. D2 sigue pendiente de verificar con la prueba E5; la fase 5 comprobó que la ventana flotante y la pantalla dividida se ven como ventanas de la app (B3d).
+D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3, D12–D18 con el plan de la fase 4 y D19–D30 con el plan de la fase 5 y D31–D40 con el de la fase 6. D2 sigue pendiente de verificar con la prueba E5; la fase 5 comprobó que la ventana flotante y la pantalla dividida se ven como ventanas de la app (B3d).

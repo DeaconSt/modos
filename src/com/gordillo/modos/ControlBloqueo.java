@@ -137,7 +137,7 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
                 return;
             }
             nm.createNotificationChannel(new NotificationChannel("limites", "Limites de uso", NotificationManager.IMPORTANCE_DEFAULT));
-            nm.notify(ID_SIN_GUARDIAN, new Notification.Builder(c, "limites").setSmallIcon(R.drawable.ic_game)
+            nm.notify(ID_SIN_GUARDIAN, new Notification.Builder(c, "limites").setSmallIcon(R.drawable.ic_timer)
                     .setContentTitle("Bloqueo inmediato no disponible")
                     .setContentText("Reinicia la tablet. Mientras tanto las apps se bloquean en unos segundos")
                     .setOngoing(true).build());
@@ -159,7 +159,13 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
             }
             for (String p : i.bloqueadasDelante()) {
                 if (respaldo == null)
-                    respaldo = new Superposicion(c, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, this::quitarRespaldo);
+                    respaldo = new Superposicion(c, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, new Superposicion.Acciones() {
+                        @Override public void entendido() { quitarRespaldo(); }
+                        @Override public void abrir(Intent x) {
+                            quitarRespaldo();
+                            try { c.startActivity(x); } catch (Exception e) { Diag.error(c, "BLOQUEO", "respaldo: no se pudo abrir " + x, e); }
+                        }
+                    });
                 boolean home = false;
                 try {
                     c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

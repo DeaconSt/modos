@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.6.2 (fase 5 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.7 (fase 6 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 
@@ -24,23 +24,27 @@ docs/                        esta documentación
 | `Modes` | Aplica un modo (Settings, No molestar, rotación, liberar RAM), guarda `modo`. `aplicar()` es `synchronized` y **no** debe llamarse desde el hilo principal | quien llame |
 | `MonitorService` | Servicio en primer plano `START_STICKY`. Hilo de trabajo `monitor` cada 2 s: detecta la app visible (UsageEvents, ventana de 10 s), modo juego automático, cierre diferido de GBox. Hilo principal: superposición, notificación, batería | `monitor` + principal |
 | `ModeTile` | Botón del panel; aplica el modo en un hilo aparte | principal + hilo |
-| `MainActivity` / `ConfigActivity` / `Ui` | Interfaz (vistas creadas por código) | principal (+ hilos para aplicar) |
+| `MainActivity` / `ConfigActivity` / `Ui` | Interfaz (vistas creadas por código). `MainActivity` añade `TarjetaLimites` (D31) debajo de los modos, sin tocar su lógica | principal (+ hilos para aplicar) |
 | `BootReceiver` | `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` → arranca el servicio | principal |
 | `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
 | `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto; `bloqueo` solo con `limites` y apagar `limites` apaga `bloqueo` (D24) | cualquiera |
 | `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `RESTRINGIR`, `QUITAR`, `HABITO`, `QUITAR_HABITO`, `REGLA`, `ESTADO` (totales y ciclos); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
 | `LimitesDb` | `limites.db` (SQLite, WAL). Versión 4: `meta`, `observada`, `sesion_abierta`, `intervalo`, `restringida`, `habito`, `regla`, `ciclo` (con `progreso` y `cumplidas` de los hábitos), `transicion`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
 | `ContadorLimites` | Contador y ciclos: `queryEvents(cursor, ahora)` → `ReconstructorSesiones` → `MotorCiclos` → una transacción solo si algo cambia. Estado en memoria (la base se relee solo al arrancar, tras un cambio de configuración o un fallo); cadencia de `engine.Cadencia` (5 s con una app contada delante, 15 s en reposo, nada con la pantalla apagada salvo cerrar la sesión o desbloquear a su hora); la base se cierra tras 60 s sin uso. Latido cada 15 s; pulso del reloj al escribir, al apagar pantalla o tablet y cada 5 min con un ciclo bloqueado; avisos simulados. Solo con `Funciones.LIMITES`; fallos capturados | `limites` |
-| `ControlLimites` | Configuración deseada validada (`engine.Configuracion`) y estado para `Rescate` y `LimitesActivity` | quien llame (fuera del principal) |
-| `LimitesActivity` | Pantalla técnica de solo lectura (fase 3) | principal + hilo |
+| `ControlLimites` | Configuración deseada validada (`engine.Configuracion`), estado para `Rescate` y vista para la interfaz (`vista()`); entradas de la interfaz `restringirUi`, `quitarUi`, `habitoUi` (con rangos D34 y registro `CONFIG desde la app`) y `ponerFuncionUi` (D35) | quien llame (fuera del principal) |
+| `TarjetaLimites` | Tarjeta de la pantalla principal (D31): lee cada 5 s, solo mientras se ve | principal + hilo |
+| `LimitesActivity` | Pantalla «Límites» (D32, D36): interruptores, restringidas con estado y reglas, hábitos y permisos; refresco cada 5 s solo mientras se ve y repintado solo si cambia | principal + hilo |
+| `EditorRestringidaActivity` | Alta y edición de una restringida (D33, D34): selector de apps, chips de límite, espera y objetivo con «Otro…» | principal + hilo |
+| `LimitesUi` | Colores, textos, barras, chips y diálogos comunes de la interfaz de límites | principal |
+| `DetallesLimitesActivity` | La antigua pantalla técnica de solo lectura (fase 3), enlazada como «Detalles técnicos» | principal + hilo |
 | `Bloqueo` | Instantánea publicada por el contador (D19) y aviso a los bloqueadores (`Bloqueo.Bloqueador`, interfaz para añadir Device Owner, D1) en el hilo principal | cualquiera → principal |
 | `GuardianService` | Servicio de accesibilidad (fase 5): Inicio + superposición `TYPE_ACCESSIBILITY_OVERLAY` al ver una app bloqueada; pantalla dividida, ventana flotante y reintentos (D21–D23); arranca `MonitorService` (D28); se desactiva sin `bloqueo` | principal |
 | `ControlBloqueo` | En `MonitorService`: activa, quita y repara la accesibilidad (D24, D25) y hace de respaldo sin Guardian (D26) | principal |
-| `Superposicion` | Pantalla de bloqueo compartida por el Guardian y el respaldo | principal |
+| `Superposicion` | Pantalla de bloqueo compartida por el Guardian y el respaldo (contenido definitivo D37: cuenta atrás, reglas con «Abrir», «Conceder acceso» sin uso) | principal |
 | `Reparacion` | Accesibilidad por `Settings.Secure`, acceso a uso (appop) y apps protegidas (D27) | quien llame |
 | `engine.Intervalo` | `[inicio, fin)` con `recortar` y `solape` | — |
 | `engine.EventoUso`, `Cursor`, `ReconstructorSesiones`, `Lote` | Eventos con tipos propios, cursor con borde y reconstrucción de sesiones por paquete (BUSINESS_RULES §5) | — |
-| `engine.MotorCiclos`, `Ciclo`, `ConfigRestringida`, `Transicion`, `Reloj`, `Configuracion`, `Cadencia`, `Instantanea` | Ciclos por app y hábitos (BUSINESS_RULES §2–§4, §6): bloqueo, progreso de los hábitos durante el bloqueo, desbloqueo por espera o por reglas cumplidas, reloj de la espera, validación de cambios (también apps protegidas), consulta en el instante del límite (D20) e instantánea para el bloqueo (D19) | — |
+| `engine.MotorCiclos`, `Ciclo`, `ConfigRestringida`, `Transicion`, `Reloj`, `Configuracion`, `Cadencia`, `Instantanea`, `Formato` | Ciclos por app y hábitos (BUSINESS_RULES §2–§4, §6): bloqueo, progreso de los hábitos durante el bloqueo, desbloqueo por espera o por reglas cumplidas, reloj de la espera, validación de cambios (también apps protegidas), consulta en el instante del límite (D20), instantánea para el bloqueo (D19), rangos y apagado desde la interfaz (D34, D35) y formato de duraciones y horas para la interfaz | — |
 
 ## 3. Datos
 

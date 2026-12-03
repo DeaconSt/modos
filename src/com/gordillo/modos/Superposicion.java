@@ -1,42 +1,57 @@
 package com.gordillo.modos;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.PixelFormat;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.gordillo.modos.engine.Formato;
 import com.gordillo.modos.engine.Instantanea;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pantalla de bloqueo que se pone encima de todo (D21). La usan GuardianService (TYPE_ACCESSIBILITY_OVERLAY, que no
- * sufre el retraso de 5 s de las actividades tras pulsar Inicio) y el respaldo sin accesibilidad
- * (TYPE_APPLICATION_OVERLAY, D26). Solo en el hilo principal. La interfaz definitiva llega en la fase 6.
+ * Pantalla de bloqueo que se pone encima de todo (D21; contenido definitivo en la fase 6, D37). La usan
+ * GuardianService (TYPE_ACCESSIBILITY_OVERLAY, que no sufre el retraso de 5 s de las actividades tras pulsar Inicio)
+ * y el respaldo sin accesibilidad (TYPE_APPLICATION_OVERLAY, D26). Solo en el hilo principal.
+ * Muestra la hora de fin con una cuenta atras (se refresca cada segundo solo mientras esta puesta), el progreso de
+ * cada regla con un boton para abrir el habito, y «Entendido». Cuando se muestra lo decide quien la usa.
  */
 final class Superposicion {
+    /** Lo que hace quien la usa al pulsar los botones. */
+    interface Acciones {
+        void entendido();
+        /** Abrir una app de habito o un ajuste del sistema: quien la usa quita la superposicion y lo abre. */
+        void abrir(Intent i);
+    }
+
+    private static final long TIC_MS = 1000;
     private final Context c;
     private final int tipo;
-    private final Runnable alEntendido;
-    private LinearLayout vista;
+    private final Acciones acciones;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private FrameLayout vista;
+    private LinearLayout contenido;
     private WindowManager.LayoutParams lp;
-    private TextView titulo, cuando, reglas;
-    private String paquete;
+    private TextView cuenta;
+    private String paquete, firma;
+    private Instantanea.App app;
+    private final Runnable tic = this::tic;
 
-    Superposicion(Context c, int tipoVentana, Runnable alEntendido) {
+    Superposicion(Context c, int tipoVentana, Acciones acciones) {
         this.c = c;
         this.tipo = tipoVentana;
-        this.alEntendido = alEntendido;
+        this.acciones = acciones;
     }
 
     boolean visible() { return vista != null; }
@@ -44,19 +59,28 @@ final class Superposicion {
     String paquete() { return paquete; }
 
     /** Muestra (o actualiza) la superposicion de la app. Devuelve false si no se pudo anadir la ventana. */
-    boolean mostrar(Instantanea.App app) {
-        paquete = app.paquete;
+    boolean mostrar(Instantanea.App a) {
+        paquete = a.paquete;
+        app = a;
         if (vista == null && !crear()) return false;
-        rellenar(app);
+        String f = a.paquete + a.motivo + a.ciclo + a.finEsperaElapsed + a.reglas + a.progreso + a.limiteMs;
+        if (!f.equals(firma)) { firma = f; rellenar(); }
+        h.removeCallbacks(tic);
+        tic();
         return true;
     }
 
     void quitar() {
+        h.removeCallbacks(tic);
         if (vista == null) return;
         try { c.getSystemService(WindowManager.class).removeView(vista); } catch (Exception ignored) {}
         vista = null;
+        contenido = null;
+        cuenta = null;
         lp = null;
         paquete = null;
+        app = null;
+        firma = null;
     }
 
     /**
@@ -84,80 +108,117 @@ final class Superposicion {
     void alDibujar(Runnable r) { if (vista != null) vista.post(r); }
 
     private boolean crear() {
-        LinearLayout l = new LinearLayout(c);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(0xF20E0D1A);
-        int p = Ui.dp(c, 32);
-        l.setPadding(p, p, p, p);
-        titulo = texto(l, 26, 0xFFF4F3FF, true);
-        cuando = texto(l, 18, 0xFFB8B5D6, false);
-        reglas = texto(l, 16, 0xFFB8B5D6, false);
-        Button b = new Button(c);
-        b.setText("Entendido");
-        b.setAllCaps(false);
-        b.setTextColor(0xFF0E0D1A);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFFF4F3FF);
-        g.setCornerRadius(Ui.dp(c, 24));
-        b.setBackground(g);
-        b.setOnClickListener(v -> alEntendido.run());
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(c, 200), Ui.dp(c, 48));
-        bp.topMargin = Ui.dp(c, 32);
-        l.addView(b, bp);
+        FrameLayout f = new FrameLayout(c);
+        f.setBackgroundColor(0xF70E0D1A);
+        ScrollView sv = new ScrollView(c);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        contenido = new LinearLayout(c);
+        contenido.setOrientation(LinearLayout.VERTICAL);
+        contenido.setGravity(Gravity.CENTER);
+        int p = dp(28);
+        contenido.setPadding(p, p, p, p);
+        sv.addView(contenido, new FrameLayout.LayoutParams(-1, -1));
+        f.addView(sv, new FrameLayout.LayoutParams(dp(520), -1, Gravity.CENTER_HORIZONTAL));
         lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, tipo,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         try {
-            c.getSystemService(WindowManager.class).addView(l, lp);
-            vista = l;
+            c.getSystemService(WindowManager.class).addView(f, lp);
+            vista = f;
             return true;
         } catch (Exception e) {
             Diag.error(c, "BLOQUEO", "no se pudo mostrar la superposicion", e);
+            contenido = null;
             return false;
         }
     }
 
-    private TextView texto(LinearLayout l, float sp, int color, boolean negrita) {
-        TextView t = new TextView(c);
-        t.setTextSize(sp);
-        t.setTextColor(color);
+    private void rellenar() {
+        contenido.removeAllViews();
+        cuenta = null;
+        Instantanea.App a = app;
+        contenido.addView(LimitesUi.imagen(c, a.paquete, 72));
+        String nombre = ContadorLimites.nombre(c, a.paquete);
+        texto(nombre + " está bloqueada", 26, Ui.TEXT, true, 18);
+
+        if (a.motivo == Instantanea.Motivo.SIN_USO) {
+            texto("Modos no tiene acceso a los datos de uso, así que no puede saber cuánto la has usado. "
+                    + "Las apps restringidas quedan bloqueadas hasta que se conceda.", 16, Ui.TEXT_2, false, 12);
+            boton("Conceder acceso", true, v -> acciones.abrir(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+            boton("Entendido", false, v -> acciones.entendido());
+            return;
+        }
+
+        texto("Has usado tu límite de " + Formato.duracion(a.limiteMs) + ".", 16, Ui.TEXT_2, false, 8);
+        cuenta = texto("", 52, Ui.TEXT, true, 20);
+        texto("Vuelve a estar disponible a las " + LimitesUi.hora(fin(a)), 15, Ui.TEXT_2, false, 2);
+
+        if (!a.reglas.isEmpty()) {
+            LinearLayout card = new LinearLayout(c);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(18), dp(14), dp(18), dp(16));
+            card.setBackground(Ui.superficie(c, Ui.SURFACE, 22, true));
+            card.addView(Ui.texto(c, "O antes, si completas " + (a.reglas.size() == 1 ? "este hábito" : "estos hábitos") + ":", 14, Ui.TEXT_2, true));
+            for (Map.Entry<String, Long> r : a.reglas.entrySet()) {
+                long hecho = Math.min(a.progreso(r.getKey()), r.getValue());
+                boolean ok = hecho >= r.getValue();
+                LinearLayout fila = new LinearLayout(c);
+                fila.setGravity(Gravity.CENTER_VERTICAL);
+                fila.setPadding(0, dp(12), 0, 0);
+                fila.addView(LimitesUi.imagen(c, r.getKey(), 32));
+                LinearLayout col = new LinearLayout(c);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setPadding(dp(12), 0, dp(12), 0);
+                col.addView(Ui.texto(c, ContadorLimites.nombre(c, r.getKey()) + (ok ? "  ✓" : ""), 15, ok ? LimitesUi.OK : Ui.TEXT, true));
+                col.addView(Ui.texto(c, Formato.usado(hecho) + " de " + Formato.duracion(r.getValue()), 12, Ui.TEXT_2, false));
+                LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+                bl.topMargin = dp(6);
+                col.addView(LimitesUi.barra(c, Formato.fraccion(hecho, r.getValue()), ok ? LimitesUi.OK : LimitesUi.ACENTO), bl);
+                fila.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                Intent abrir = LimitesUi.abrir(c, r.getKey());
+                if (!ok && abrir != null) {
+                    TextView b = LimitesUi.boton(c, "Abrir", LimitesUi.ACENTO, false, v -> acciones.abrir(abrir));
+                    b.setPadding(dp(16), dp(10), dp(16), dp(10));
+                    fila.addView(b);
+                }
+                card.addView(fila);
+            }
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+            cl.topMargin = dp(24);
+            contenido.addView(card, cl);
+        }
+        boton("Entendido", true, v -> acciones.entendido());
+    }
+
+    /** Refresca la cuenta atras cada segundo mientras se ve; el desbloqueo lo decide el contador. */
+    private void tic() {
+        if (vista == null || app == null || cuenta == null) return;
+        cuenta.setText(Formato.cuentaAtras(app.esperaRestante(SystemClock.elapsedRealtime())));
+        h.postDelayed(tic, TIC_MS);
+    }
+
+    private static long fin(Instantanea.App a) {
+        return System.currentTimeMillis() + Math.max(0, a.esperaRestante(SystemClock.elapsedRealtime()));
+    }
+
+    private TextView texto(String s, float sp, int color, boolean negrita, int arriba) {
+        TextView t = Ui.texto(c, s, sp, color, negrita);
         t.setGravity(Gravity.CENTER);
-        if (negrita) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(c, 12);
-        l.addView(t, lp);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2);
+        l.topMargin = dp(arriba);
+        contenido.addView(t, l);
         return t;
     }
 
-    private void rellenar(Instantanea.App app) {
-        String nombre = ContadorLimites.nombre(c, app.paquete);
-        titulo.setText(nombre + " está bloqueada");
-        if (app.motivo == Instantanea.Motivo.SIN_USO) {
-            cuando.setText("Modos no tiene acceso a los datos de uso.\nLas apps restringidas quedan bloqueadas hasta que se restablezca.");
-            reglas.setVisibility(View.GONE);
-            return;
-        }
-        long resta = app.esperaRestante(SystemClock.elapsedRealtime());
-        long fin = System.currentTimeMillis() + Math.max(0, resta);
-        cuando.setText("Has usado tu límite de " + ContadorLimites.minutos(app.limiteMs) + ".\nVuelve a estar disponible a las "
-                + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(fin)) + " (en " + duracion(resta) + ")");
-        if (app.reglas.isEmpty()) { reglas.setVisibility(View.GONE); return; }
-        StringBuilder sb = new StringBuilder("O antes, si completas:");
-        for (Map.Entry<String, Long> r : app.reglas.entrySet()) {
-            long hecho = Math.min(app.progreso(r.getKey()), r.getValue());
-            sb.append("\n").append(ContadorLimites.nombre(c, r.getKey())).append("  ")
-                    .append(duracion(hecho)).append(" / ").append(duracion(r.getValue()))
-                    .append(hecho >= r.getValue() ? "  ✓" : "");
-        }
-        reglas.setText(sb);
-        reglas.setVisibility(View.VISIBLE);
+    private void boton(String s, boolean primario, View.OnClickListener cl) {
+        TextView b = LimitesUi.boton(c, s, LimitesUi.ACENTO, primario, cl);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(240), -2);
+        l.topMargin = dp(primario ? 28 : 12);
+        l.gravity = Gravity.CENTER_HORIZONTAL;
+        contenido.addView(b, l);
     }
 
-    static String duracion(long ms) {
-        if (ms < 60000) return ((ms + 999) / 1000) + " s";
-        long min = (ms + 59999) / 60000;
-        return min < 60 ? min + " min" : (min / 60) + " h " + (min % 60) + " min";
-    }
+    private int dp(float v) { return Ui.dp(c, v); }
 }

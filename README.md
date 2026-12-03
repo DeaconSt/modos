@@ -96,7 +96,7 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.REST
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.QUITAR -e paquete com.ejemplo.app
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.HABITO -e paquete com.ejemplo.lectura
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.REGLA -e restringida com.ejemplo.app -e habito com.ejemplo.lectura --el objetivo_ms 1800000
-adb shell am start -n com.gordillo.modos/.LimitesActivity
+adb shell am start -n com.gordillo.modos/.DetallesLimitesActivity
 ```
 
 El resultado de cada cambio (o `RECHAZADO: motivo`) queda en el diagnóstico como `CONFIG`, y cada transición como `CICLO`.
@@ -109,7 +109,7 @@ Mientras una app está bloqueada, el tiempo en sus apps de hábito suma a sus re
 adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.RESTRINGIR -e paquete com.ejemplo.app --el limite_ms 1500000 --el espera_ms 14400000 -e reglas com.ejemplo.lectura=1800000,com.ejemplo.meditacion=900000
 ```
 
-`ESTADO` y `LimitesActivity` muestran el progreso de cada regla. `LimitesActivity` es una pantalla técnica de solo lectura; la interfaz definitiva llega en la fase 6.
+`ESTADO` y la pantalla «Detalles técnicos» (`DetallesLimitesActivity`) muestran el progreso de cada regla.
 
 ### Bloqueo real (3.6.2, fase 5)
 
@@ -125,6 +125,31 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.FUNC
 - Si el servicio de accesibilidad no está conectado (por ejemplo, tras forzar la detención de Modos y hasta reiniciar), un respaldo del servicio en primer plano abre el escritorio y pone la misma pantalla, con hasta 5 s de retraso. Si tras 15 s el servicio de accesibilidad sigue sin conectarse, una notificación fija pide reiniciar la tablet.
 - No se pueden restringir Modos, la interfaz del sistema, el escritorio ni los teclados activos.
 - El único desbloqueo de emergencia es `RESCATE` por ADB.
+
+### Interfaz de límites (3.7, fase 6)
+
+Todo lo anterior se puede hacer ya desde la app, sin ADB:
+
+- **Pantalla principal:** debajo de los modos, la tarjeta «Límites de uso» muestra cada app restringida con su consumo, o «hasta las HH:mm» si está bloqueada. Al tocarla se abre la pantalla «Límites».
+- **Pantalla «Límites»:**
+  - interruptores «Límites de uso» y «Bloqueo real»;
+  - las apps restringidas con su estado, barra, configuración, progreso de los hábitos durante el bloqueo y, si hay un cambio pendiente, «Próximo ciclo: …»;
+  - la lista de hábitos;
+  - el estado de los permisos, con botones a los ajustes;
+  - el enlace a «Detalles técnicos».
+- **Añadir o editar una app:** se elige la app y se fijan el límite, la espera y, por cada hábito, si cuenta y su objetivo:
+  - en el selector no aparecen Modos, el sistema, el escritorio, los teclados ni las apps que ya están en la otra lista;
+  - límite: 15, 25 o 40 min, 1 h u «Otro…», entre 1 min y 12 h;
+  - espera: de 1 a 4 h u «Otro…», entre 1 min y 24 h;
+  - objetivo de cada hábito: 10, 15 o 30 min, 1 h u «Otro…», entre 1 min y 4 h.
+- **Con alguna app bloqueada:**
+  - No se pueden apagar los interruptores, quitar apps ni quitar o bajar los hábitos de la app bloqueada. La app lo explica y no cambia nada.
+  - Encender, subir límites o añadir apps se puede siempre.
+  - Los cambios valen desde el próximo ciclo.
+- **Pantalla de bloqueo:** icono de la app, cuenta atrás, hora a la que vuelve a estar disponible, progreso de cada hábito con «Abrir», y «Entendido». Sin acceso a datos de uso explica por qué está bloqueada y ofrece «Conceder acceso».
+- **Avisos:** «Quedan 2 min de X», «X bloqueada hasta las HH:mm» (con «Abrir <hábito>»), regla cumplida y «X vuelve a estar disponible». Al tocarlos se abre la pantalla «Límites».
+- **Diagnóstico:** cada cambio hecho desde la app queda como `CONFIG desde la app: …`, y cada intento rechazado de apagar, como `FUNCION RECHAZADO desde la app`.
+- Las apps observadas (fase 2) siguen configurándose solo por ADB.
 
 `OBSERVAR` sustituye la lista (las apps nuevas cuentan desde ese momento; las quitadas conservan su historial). Cada sesión cerrada queda en el diagnóstico como `SESION` y `ESTADO` añade, por app, el tiempo de hoy, el total, el número de sesiones y la sesión abierta. Con `limites` apagado la app se comporta igual que la 3.2.
 

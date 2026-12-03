@@ -23,6 +23,7 @@ import com.gordillo.modos.engine.Cadencia;
 import com.gordillo.modos.engine.Ciclo;
 import com.gordillo.modos.engine.ConfigRestringida;
 import com.gordillo.modos.engine.EventoUso;
+import com.gordillo.modos.engine.Formato;
 import com.gordillo.modos.engine.Instantanea;
 import com.gordillo.modos.engine.Lote;
 import com.gordillo.modos.engine.MotorCiclos;
@@ -427,41 +428,57 @@ final class ContadorLimites {
         }
     }
 
-    // ---------- avisos (el bloqueo sigue siendo simulado hasta la fase 5) ----------
+    // ---------- avisos (D11, D13, D29; textos definitivos en la fase 6, D38) ----------
 
     private void notificar(Transicion t) {
         // D29: con el bloqueo real encendido el aviso dice hasta cuando; si no, sigue siendo simulado
         boolean real = Funciones.activa(c, Funciones.BLOQUEO);
-        String titulo, texto = real ? "Ciclo " + t.ciclo : "Bloqueo simulado - ciclo " + t.ciclo;
+        Ciclo k = ciclo(t.paquete);
+        String app = nombre(c, t.paquete), titulo, texto = real ? null : "Bloqueo simulado · ciclo " + t.ciclo;
+        java.util.List<String> abrir = new ArrayList<>();
         switch (t.tipo) {
-            case AVISO: titulo = "Quedan 2 minutos de " + nombre(c, t.paquete); break;
+            case AVISO:
+                titulo = "Quedan 2 min de " + app;
+                if (real && k != null) texto = "Después se bloquea durante " + Formato.duracion(k.config.esperaMs);
+                break;
             case BLOQUEO: {
-                if (!real) { titulo = nombre(c, t.paquete) + " se habria bloqueado"; break; }
-                String espera = campo(t.detalle, "espera");
+                if (!real) { titulo = app + " se habría bloqueado"; break; }
+                String espera = campo(t.detalle, "espera"), limite = campo(t.detalle, "limite");
                 long fin = t.wall + (espera == null ? 0 : Long.parseLong(espera));
-                titulo = nombre(c, t.paquete) + " bloqueada hasta las "
-                        + new java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(new java.util.Date(fin));
+                titulo = app + " bloqueada hasta las " + LimitesUi.hora(fin);
+                texto = "Has usado tu límite" + (limite == null ? "" : " de " + Formato.duracion(Long.parseLong(limite)));
+                if (k != null && !k.config.reglas.isEmpty()) {
+                    StringBuilder sb = new StringBuilder(texto).append(". O antes, con ");
+                    boolean primera = true;
+                    for (Map.Entry<String, Long> r : k.config.reglas.entrySet()) {
+                        sb.append(primera ? "" : " y ").append(nombre(c, r.getKey())).append(' ').append(Formato.duracion(r.getValue()));
+                        primera = false;
+                        abrir.add(r.getKey());
+                    }
+                    texto = sb.toString();
+                }
                 break;
             }
             case REGLA_CUMPLIDA: {
                 // detalle: "habito=<paquete> objetivo=<ms> faltan=<habito>=<ms>,... | -"
                 String habito = campo(t.detalle, "habito"), faltan = campo(t.detalle, "faltan");
-                titulo = nombre(c, habito) + " cumplido para " + nombre(c, t.paquete);
+                titulo = nombre(c, habito) + " cumplido para " + app;
                 if (faltan != null && !faltan.equals("-")) {
                     StringBuilder sb = new StringBuilder("Falta: ");
                     for (String f : faltan.split(",")) {
                         int i = f.lastIndexOf('=');
                         if (i <= 0) continue;
                         if (sb.length() > 7) sb.append(", ");
-                        sb.append(nombre(c, f.substring(0, i))).append(' ').append(minutos(Long.parseLong(f.substring(i + 1))));
+                        sb.append(nombre(c, f.substring(0, i))).append(' ').append(Formato.duracion(Long.parseLong(f.substring(i + 1))));
+                        abrir.add(f.substring(0, i));
                     }
                     texto = sb.toString();
-                } else texto = "Reglas cumplidas";
+                } else texto = "Hábitos cumplidos";
                 break;
             }
             case DESBLOQUEO:
-                titulo = nombre(c, t.paquete) + " vuelve a estar disponible";
-                texto = t.detalle.contains("habitos") ? "Habitos cumplidos" : "Espera cumplida";
+                titulo = app + " vuelve a estar disponible";
+                texto = t.detalle.contains("habitos") ? "Hábitos cumplidos" : "Espera cumplida";
                 break;
             default: return;
         }
@@ -469,14 +486,29 @@ final class ContadorLimites {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CANAL, "Limites de uso", NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent pi = PendingIntent.getActivity(c, 0, new Intent(c, LimitesActivity.class), PendingIntent.FLAG_IMMUTABLE);
-            Notification n = new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_game)
+            Notification.Builder b = new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_timer)
                     .setContentTitle(titulo)
-                    .setContentText(texto)
-                    .setContentIntent(pi).setAutoCancel(true).build();
-            nm.notify(1000 + (t.paquete.hashCode() & 0xFFFF), n);
+                    .setContentIntent(pi).setAutoCancel(true);
+            if (texto != null) b.setContentText(texto).setStyle(new Notification.BigTextStyle().bigText(texto));
+            int n = 0;
+            for (String h : abrir) {   // D38: «Abrir <hábito>» (como mucho dos botones)
+                if (n == 2) break;
+                Intent i = LimitesUi.abrir(c, h);
+                if (i == null) continue;
+                PendingIntent ph = PendingIntent.getActivity(c, h.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                b.addAction(new Notification.Action.Builder(null, "Abrir " + nombre(c, h), ph).build());
+                n++;
+            }
+            nm.notify(1000 + (t.paquete.hashCode() & 0xFFFF), b.build());
         } catch (Exception ex) {
             Diag.error(c, "LIMITES", "no se pudo notificar " + t, ex);
         }
+    }
+
+    /** Ciclo actual en memoria de la app (para los textos de los avisos), o null. */
+    private Ciclo ciclo(String paquete) {
+        if (ciclos != null) for (Ciclo k : ciclos) if (k.paquete.equals(paquete)) return k;
+        return null;
     }
 
     /** Notificacion fija mientras falte el acceso a uso (D7); se quita al recuperarlo. */
@@ -485,10 +517,11 @@ final class ContadorLimites {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (!mostrar) { nm.cancel(ID_SIN_USO); return; }
             nm.createNotificationChannel(new NotificationChannel(CANAL, "Limites de uso", NotificationManager.IMPORTANCE_DEFAULT));
-            nm.notify(ID_SIN_USO, new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_game)
+            PendingIntent pi = PendingIntent.getActivity(c, 1, new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS), PendingIntent.FLAG_IMMUTABLE);
+            nm.notify(ID_SIN_USO, new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_timer)
                     .setContentTitle("Modos no tiene acceso a los datos de uso")
-                    .setContentText("Las apps restringidas quedan bloqueadas hasta que se restablezca")
-                    .setOngoing(true).build());
+                    .setContentText("Las apps restringidas quedan bloqueadas hasta que se conceda. Toca para concederlo")
+                    .setContentIntent(pi).setOngoing(true).build());
         } catch (Exception e) {
             Diag.error(c, "LIMITES", "no se pudo avisar del acceso a uso", e);
         }
