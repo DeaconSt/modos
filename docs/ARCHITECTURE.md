@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.6 (fase 5 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.6.2 (fase 5 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 

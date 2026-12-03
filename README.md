@@ -111,7 +111,7 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.REST
 
 `ESTADO` y `LimitesActivity` muestran el progreso de cada regla. `LimitesActivity` es una pantalla técnica de solo lectura; la interfaz definitiva llega en la fase 6.
 
-### Bloqueo real (3.6, fase 5)
+### Bloqueo real (3.6.2, fase 5)
 
 Con `bloqueo` encendido (solo se puede con `limites` encendido), las apps restringidas bloqueadas se sacan de la pantalla de verdad:
 
@@ -122,7 +122,7 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.FUNC
 - Al encenderlo, Modos se añade sola a la accesibilidad (`Modos: bloqueo de apps`) sin quitar otros servicios. Si alguien la desactiva, se vuelve a activar mientras `bloqueo` siga encendido. Al apagarlo, o con `RESCATE`, se quita.
 - Al abrir una app bloqueada (desde el escritorio, recientes, un enlace, una notificación o una ventana flotante), o al llegar a su límite con la app abierta, pulsa Inicio y pone encima una pantalla con la hora a la que vuelve a estar disponible y el progreso de los hábitos. «Entendido» la cierra cuando la app ya no está en pantalla. En pantalla dividida primero deshace la división; si aun así la app sigue visible, la pantalla solo cubre su ventana.
 - Sin acceso a los datos de uso, todas las restringidas quedan bloqueadas y aparece una notificación fija hasta que se restablezca.
-- Si el servicio de accesibilidad no está conectado (por ejemplo, tras forzar la detención de Modos y hasta reiniciar), un respaldo del servicio en primer plano abre el escritorio y pone la misma pantalla, con hasta 5 s de retraso.
+- Si el servicio de accesibilidad no está conectado (por ejemplo, tras forzar la detención de Modos y hasta reiniciar), un respaldo del servicio en primer plano abre el escritorio y pone la misma pantalla, con hasta 5 s de retraso. Si tras 15 s el servicio de accesibilidad sigue sin conectarse, una notificación fija pide reiniciar la tablet.
 - No se pueden restringir Modos, la interfaz del sistema, el escritorio ni los teclados activos.
 - El único desbloqueo de emergencia es `RESCATE` por ADB.
 

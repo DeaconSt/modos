@@ -1,6 +1,6 @@
 # Informe de la fase 5: bloqueo real (2026-12-03)
 
-Versión 3.6 (`versionCode` 10), rama `fase-5/bloqueo` (desde `fase-4/habitos`). El usuario confirmó las decisiones D19–D30 antes de empezar (BUSINESS_RULES §8). Se probó en la AGS3-W09 con TikTok y Galería (`com.huawei.photos`) como restringidas (límites de 30–60 s, esperas de 5–10 min) y Calendario como hábito. La sonda de la fase 0 siguió activa como referencia independiente (D30): las latencias de abajo se miden desde que la sonda ve aparecer la ventana de la app, o desde el instante calculado del límite.
+Versión 3.6.2 (`versionCode` 12; la fase se cerró con la 3.6 y se corrigió después), rama `fase-5/bloqueo` (desde `fase-4/habitos`). El usuario confirmó las decisiones D19–D30 antes de empezar (BUSINESS_RULES §8). Se probó en la AGS3-W09 con TikTok y Galería (`com.huawei.photos`) como restringidas (límites de 30–60 s, esperas de 5–10 min) y Calendario como hábito. La sonda de la fase 0 siguió activa como referencia independiente (D30): las latencias de abajo se miden desde que la sonda ve aparecer la ventana de la app, o desde el instante calculado del límite.
 
 ## Qué se hizo
 
@@ -46,7 +46,7 @@ Los modos actuales no se tocan: `MonitorService` solo crea `ControlBloqueo` y lo
 ## Limitaciones conocidas
 
 - **Pantalla dividida:** ~2,4 s hasta que la app sale, por el retraso de los eventos del sistema durante la animación. No depende de Modos.
-- **Forzar la detención:** el Guardian no vuelve a vincularse hasta reiniciar o actualizar; mientras tanto bloquea el respaldo (≤ 5 s). La shell no puede desactivar componentes de Modos (`pm disable` da `SecurityException`). Mejora posible: que la app alterne su propio componente para forzar la nueva vinculación.
+- **Forzar la detención:** a veces (2 de 7 y 1 de 4 en las pruebas) el Guardian se queda en «Binding services» y no vuelve hasta reiniciar o actualizar; mientras tanto bloquea el respaldo (≤ 5 s). La 3.6.1 intentó desatascarlo desactivando y reactivando su propio componente, sin éxito; tampoco sirvieron reparar la lista, apagar y encender la accesibilidad general o la pantalla, ni reiniciar el proceso. En Android 10 solo lo limpian el reinicio o la actualización. **La 3.6.2 lo detecta** (15 s sin Guardian con la accesibilidad activa), lo registra y muestra la notificación fija «Bloqueo inmediato no disponible — Reinicia la tablet», que se quita al conectarse el Guardian. Comprobado: atasco detectado a los 15 s, respaldo bloqueando la Galería a 0,18 s del límite, y tras reiniciar Guardian de vuelta, sin aviso y bloqueando en 199 ms. La shell no puede desactivar componentes de Modos (`pm disable` da `SecurityException`).
 - **Reconexiones del sistema:** EMUI desvincula y vuelve a vincular todos los servicios de accesibilidad al desbloquear la pantalla tras un reinicio (1–2,5 s sin Guardian, que cubre el respaldo).
 - «Inicio de aplicaciones» de EMUI no se puede comprobar desde la app (D26).
 
@@ -56,7 +56,7 @@ Los modos actuales no se tocan: `MonitorService` solo crea `ControlBloqueo` y lo
 |---|---|
 | R1–R4, R7–R9 | `pruebas/resultados/v3.6-fase5.txt` igual a `v3.5-fase4.txt`, salvo la batería y la rotación inicial (1 tras el reinicio, que los modos conservan como antes). Rotación devuelta a 0 ✅ |
 | R6, R10 | Sin repetir: `Modes` y el hilo `monitor` no han cambiado |
-| R12, R13 | Dos actualizaciones desde Descargas (3.6, 3.6b) y varios reinicios: servicio, contador, datos, permisos y accesibilidad vuelven solos ✅ |
+| R12, R13 | Cuatro actualizaciones desde Descargas (3.6, 3.6b, 3.6.1, 3.6.2) y varios reinicios: servicio, contador, datos, permisos y accesibilidad vuelven solos ✅ |
 | R14 | Proceso recién reiniciado (`am crash` + 90 s), pantalla encendida, en reposo, 300 s. Serie válida: memoria 6,22 MB con todo apagado, 6,54 MB con `limites` (+5,1 %) y 6,66 MB con `limites` y `bloqueo` (+7,2 % sobre apagado; +0,12 MB por el Guardian vinculado). CPU: 24, 27 y 26 ticks, dentro del ruido de la fase 4 (21–40). Una serie anterior dio 6,31 / 6,94 / 6,75 MB y 23 / 35 / 31 ticks, pero en su medida con `limites` la pantalla pudo apagarse (se puso `stay_on_while_plugged_in` a 0 a mitad), así que se descartó ✅ |
 | R5, R11 | Visuales: pendientes del usuario |
 

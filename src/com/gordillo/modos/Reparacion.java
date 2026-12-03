@@ -78,6 +78,19 @@ final class Reparacion {
         }
     }
 
+    /** Deja el componente del Guardian en su estado por defecto (activo): la 3.6.1 lo desactivaba y reactivaba. */
+    static void reactivarComponente(Context c) {
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            if (pm.getComponentEnabledSetting(GUARDIAN) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) return;
+            pm.setComponentEnabledSetting(GUARDIAN, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    android.content.pm.PackageManager.DONT_KILL_APP);
+            Diag.log(c, "REPARACION", "componente del guardian reactivado");
+        } catch (Exception e) {
+            Diag.error(c, "REPARACION", "no se pudo reactivar el componente del guardian", e);
+        }
+    }
+
     private static boolean contiene(String lista) {
         if (TextUtils.isEmpty(lista)) return false;
         for (String s : lista.split(":")) if (GUARDIAN.equals(ComponentName.unflattenFromString(s))) return true;

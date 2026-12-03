@@ -1,5 +1,8 @@
 package com.gordillo.modos;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.ContentObserver;
@@ -28,6 +31,13 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
     private boolean activo;
     private ContentObserver vigia;
     private Superposicion respaldo;
+    /** Instancia activa, para el aviso de desconexion del Guardian (mismo proceso, hilo principal). */
+    private static ControlBloqueo actual;
+    /** Margen para que el sistema vincule el Guardian por su cuenta (al desbloquear tarda 1-2,5 s). */
+    static final long GRACIA_MS = 15000;
+    private static final int ID_SIN_GUARDIAN = 998;
+    private boolean avisado;
+    private final Runnable vigilar = this::vigilarGuardian;
 
     ControlBloqueo(Context c) { this.c = c.getApplicationContext(); }
 
@@ -36,6 +46,8 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
         boolean quiero = Funciones.activa(c, Funciones.BLOQUEO) && Funciones.activa(c, Funciones.LIMITES);
         if (quiero && !activo) {
             activo = true;
+            actual = this;
+            Reparacion.reactivarComponente(c);   // la 3.6.1 lo desactivaba y reactivaba; por si quedo desactivado
             Reparacion.activarAccesibilidad(c, "bloqueo encendido");
             vigia = new ContentObserver(h) {
                 @Override public void onChange(boolean propio, Uri uri) { revisarAccesibilidad(); }
@@ -45,6 +57,7 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
             Bloqueo.escuchar(this);
             Diag.log(c, "BLOQUEO", "control iniciado guardian=" + GuardianService.conectado() + " uso=" + Reparacion.accesoUso(c));
             alCambiar(Bloqueo.actual());
+            programarVigilancia();
         } else if (!quiero && activo) {
             parar();
             Reparacion.quitarAccesibilidad(c, "bloqueo apagado");
@@ -57,6 +70,9 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
     /** Deja de vigilar sin tocar la accesibilidad (al destruirse el servicio). */
     void parar() {
         activo = false;
+        if (actual == this) actual = null;
+        h.removeCallbacks(vigilar);
+        avisoSinGuardian(false);
         if (vigia != null) try { c.getContentResolver().unregisterContentObserver(vigia); } catch (Exception ignored) {}
         vigia = null;
         Bloqueo.dejar(this);
@@ -65,9 +81,69 @@ final class ControlBloqueo implements Bloqueo.Bloqueador {
 
     private void revisarAccesibilidad() {
         try {
-            if (activo && !Reparacion.accesibilidadActiva(c)) Reparacion.activarAccesibilidad(c, "desactivada desde fuera");
+            if (activo && !Reparacion.accesibilidadActiva(c)) {
+                Reparacion.activarAccesibilidad(c, "desactivada desde fuera");
+                programarVigilancia();
+            }
         } catch (Throwable t) {
             Diag.error(c, "REPARACION", "fallo al revisar la accesibilidad", t);
+        }
+    }
+
+    /** Lo llama el Guardian al desvincularse (en el hilo principal). */
+    static void guardianDesconectado() {
+        ControlBloqueo cb = actual;
+        if (cb != null && cb.activo) cb.programarVigilancia();
+    }
+
+    private void programarVigilancia() {
+        h.removeCallbacks(vigilar);
+        h.postDelayed(vigilar, GRACIA_MS);
+    }
+
+    /**
+     * Si tras el margen la accesibilidad de Modos esta activa pero el Guardian no esta conectado, la conexion del
+     * sistema se ha quedado muerta (p. ej. tras forzar la detencion). En Android 10 la app no puede deshacerlo (se
+     * probo a cambiar el componente, la lista y la accesibilidad general): solo reiniciar o actualizar. Se registra y
+     * se avisa con una notificacion fija; mientras tanto bloquea el respaldo (D26). Sin temporizador periodico: solo se
+     * programa al iniciar el control, al reparar la accesibilidad y al desconectarse el Guardian; el aviso se quita
+     * cuando el Guardian se conecta.
+     */
+    private void vigilarGuardian() {
+        try {
+            if (!activo || GuardianService.conectado()) return;
+            if (!Reparacion.accesibilidadActiva(c)) return;   // la repara el vigia, que vuelve a programar esto
+            Diag.log(c, "REPARACION", "guardian sin vincular tras " + (GRACIA_MS / 1000) + " s; sigue el respaldo, hace falta reiniciar");
+            avisoSinGuardian(true);
+        } catch (Throwable t) {
+            Diag.error(c, "REPARACION", "fallo al vigilar el guardian", t);
+        }
+    }
+
+    /** Lo llama el Guardian al conectarse (en el hilo principal). */
+    static void guardianConectado() {
+        ControlBloqueo cb = actual;
+        if (cb != null) { cb.h.removeCallbacks(cb.vigilar); cb.avisoSinGuardian(false); }
+    }
+
+    private void avisoSinGuardian(boolean mostrar) {
+        try {
+            if (mostrar == avisado) return;
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (!mostrar) {
+                nm.cancel(ID_SIN_GUARDIAN);
+                avisado = false;
+                Diag.log(c, "REPARACION", "guardian vinculado; aviso quitado");
+                return;
+            }
+            nm.createNotificationChannel(new NotificationChannel("limites", "Limites de uso", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.notify(ID_SIN_GUARDIAN, new Notification.Builder(c, "limites").setSmallIcon(R.drawable.ic_game)
+                    .setContentTitle("Bloqueo inmediato no disponible")
+                    .setContentText("Reinicia la tablet. Mientras tanto las apps se bloquean en unos segundos")
+                    .setOngoing(true).build());
+            avisado = true;
+        } catch (Exception e) {
+            Diag.error(c, "REPARACION", "no se pudo avisar del guardian", e);
         }
     }
 

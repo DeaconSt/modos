@@ -65,6 +65,7 @@ public class GuardianService extends AccessibilityService implements Bloqueo.Blo
             Diag.log(this, "GUARDIAN", "conectado bloqueo=" + activo + " version=" + BuildInfo.version(this));
             if (!activo) { apagar("conectado sin bloqueo"); return; }
             instancia = this;
+            ControlBloqueo.guardianConectado();
             sup = new Superposicion(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, this::entendido);
             Funciones.prefs(this).registerOnSharedPreferenceChangeListener(cambioFunciones);
             Bloqueo.escuchar(this);
@@ -287,12 +288,14 @@ public class GuardianService extends AccessibilityService implements Bloqueo.Blo
     }
 
     private void limpiar(String que) {
-        if (instancia == this) instancia = null;
+        boolean era = instancia == this;
+        if (era) instancia = null;
         activo = false;
         try { Funciones.prefs(this).unregisterOnSharedPreferenceChangeListener(cambioFunciones); } catch (Exception ignored) {}
         Bloqueo.dejar(this);
         quitarSuperposicion();
         h.removeCallbacksAndMessages(null);
         Diag.log(this, "GUARDIAN", que);
+        if (era) ControlBloqueo.guardianDesconectado();
     }
 }

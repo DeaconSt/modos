@@ -14,10 +14,10 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 | 2. Contador en modo observación | ✅ | `fase-2/contador`, 3.3 |
 | 3. Ciclos por app (bloqueo simulado) | ✅ | `fase-3/ciclos`, 3.4 y 3.4.1 |
 | 4. Hábitos y desbloqueo | ✅ | `fase-4/habitos`, 3.5 |
-| 5. Bloqueo real | ✅ | **`fase-5/bloqueo`**, 3.6 (`versionCode` 10) |
+| 5. Bloqueo real | ✅ | **`fase-5/bloqueo`**, 3.6.2 (`versionCode` 12) |
 | **6. Interfaz definitiva** | **Siguiente: detallar y pedir aprobación** | saldrá como `fase-6/...` desde `fase-5/bloqueo` |
 
-- **En la tablet:** la 3.6 instalada, con `limites` activo, `bloqueo` apagado, TikTok observado y sin apps restringidas ni hábitos. `limites.db` está en la versión 4. La accesibilidad de Modos solo está activa con `bloqueo` encendido.
+- **En la tablet:** la 3.6.2 instalada, con `limites` activo, `bloqueo` apagado, TikTok observado y sin apps restringidas ni hábitos. `limites.db` está en la versión 4. La accesibilidad de Modos solo está activa con `bloqueo` encendido.
 - **Repositorio:** privado, `DeaconSt/modos-tablet` en GitHub (`origin`). Cada rama sale de la anterior. Nada está fusionado con `main`. `fase-5/bloqueo` no está subida salvo que el usuario lo pida.
 - **Copias de trabajo:**
   - `C:\repos\modos-tablet` sigue en `fase-2/contador`.
@@ -39,7 +39,7 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 - La pantalla de bloqueo actual es `Superposicion` (vistas por código): la interfaz definitiva puede sustituir su contenido sin tocar cuándo se muestra.
 - Hoy todo se configura por ADB (`Rescate`); la fase 6 debe permitir dar de alta restringidas, hábitos y reglas desde la app, con la validación de `ControlLimites` (D4, D16, D27, R-ADI-1).
 - D9: los ajustes de Modos no se protegen con accesibilidad.
-- Limitaciones conocidas de la fase 5 que la interfaz puede hacer visibles (ver INFORME-fase5): tras forzar la detención el Guardian no vuelve hasta reiniciar o actualizar (cubre el respaldo, ≤ 5 s); en pantalla dividida el bloqueo tarda unos 2,4 s por el retraso de los eventos del sistema.
+- Limitaciones conocidas de la fase 5 que la interfaz puede hacer visibles (ver INFORME-fase5): tras forzar la detención el Guardian a veces no vuelve hasta reiniciar o actualizar (cubre el respaldo, ≤ 5 s; la 3.6.2 avisa con una notificación fija que pide reiniciar); en pantalla dividida el bloqueo tarda unos 2,4 s por el retraso de los eventos del sistema.
 
 ## Forma de trabajar acordada con el usuario
 
@@ -79,7 +79,7 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 - **Accesibilidad (fase 5):**
   - Tras reiniciar hay pantalla de bloqueo: se quita con `input keyevent 82` antes de abrir apps, o la app solo está delante 0,5 s.
   - El sistema desvincula y vuelve a vincular todos los servicios de accesibilidad (Modos y la sonda a la vez) al desbloquear la pantalla tras un reinicio, y alguna vez más: 1–2,5 s sin Guardian, que cubre el respaldo.
-  - Forzar la detención deja muerta la conexión del sistema con el Guardian: al reactivar la accesibilidad queda en «Binding services» hasta reiniciar o actualizar la app (`dumpsys accessibility`).
+  - Forzar la detención a veces deja muerta la conexión del sistema con el Guardian: queda en «Binding services» hasta reiniciar o actualizar la app (`dumpsys accessibility`). Cambiar el componente, la lista o la accesibilidad general no lo arregla (3.6.1).
   - La shell no puede desactivar componentes de Modos (`pm disable` da `SecurityException`).
   - `am start --windowingMode 5` abre una ventana flotante; la pantalla dividida se consigue con el botón de la tarjeta en recientes. Una tarea que ya estuvo en ventana flotante vuelve así: `am force-stop` de la app de prueba antes de repetir.
 - **Pruebas del motor:** `ReconstructorSesionesPruebas.pruebaFase0EnTrozosIgualQueDeUnaVez` tarda unos 3 min; `.\build.ps1` completo, unos 4–5 min.
