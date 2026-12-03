@@ -37,7 +37,15 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 ## Fase 7: lo que conviene proponer (resistencia en EMUI, 72 h)
 
 - Resumen del plan (IMPLEMENTATION_PLAN §4): 72 h de uso real.
-- Conviene fijar antes qué se mide (cortes del contador, retrasos, reconexiones del Guardian, batería, memoria) y cómo se lee del diagnóstico y de la sonda sin tocar la tablet.
+- Primer paso: detallar decisiones (D41 en adelante) y el plan de pruebas, y **esperar la aprobación del usuario** antes de tocar código o la tablet.
+- Conviene fijar antes qué se mide y cómo se lee del diagnóstico y de la sonda sin tocar la tablet durante las 72 h:
+  - **Contador:** huecos del latido, cursor que no avanza, sesiones perdidas o duplicadas frente a la sonda, transiciones detectadas con retraso (`retraso=` en `CICLO`).
+  - **Bloqueo:** latencias (`lat_ms`), reconexiones y desvinculaciones del Guardian, veces que actúa el respaldo, notificación «Bloqueo inmediato no disponible».
+  - **Proceso:** reinicios del servicio (`SERVICIO onCreate`), muertes por memoria, arranques (`ARRANQUE`), errores en `Diag`.
+  - **Coste:** batería por hora frente a un periodo sin Modos (o con `limites` apagado), memoria y CPU a intervalos.
+- Probablemente haga falta un script de PC que resuma el diagnóstico y la sonda de un periodo (sin dependencias, PowerShell) y, si algo no se registra hoy, añadir registros mínimos a la app como versión 3.7.x.
+- Configuración de uso real a acordar con el usuario: qué apps restringe, límites y esperas reales (no de prueba), hábitos, y si `bloqueo` va encendido. Durante las 72 h, la tablet la usa el usuario con normalidad: sin `stay_on_while_plugged_in` = 7 ni pruebas por ADB que alteren el uso.
+- Pendientes de fases anteriores que pueden entrar si el usuario quiere: B3b, E5, E8, revisar el registro de 24 h de la sonda, el botón «Abrir <hábito>» de la notificación y la mejora de «Próximo ciclo» con objetivos (INFORME-fase6).
 - Limitaciones conocidas que pueden aparecer (INFORME-fase5 e INFORME-fase6): tras forzar la detención el Guardian a veces no vuelve hasta reiniciar o actualizar (cubre el respaldo, ≤ 5 s, con notificación fija); en pantalla dividida el bloqueo tarda unos 2,4 s; EMUI reconecta la accesibilidad al desbloquear tras un reinicio.
 - D9: los ajustes de Modos no se protegen con accesibilidad.
 
