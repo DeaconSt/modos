@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.4 (fase 3 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.5 (fase 4 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 
@@ -29,13 +29,13 @@ docs/                        esta documentación
 | `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
 | `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto | cualquiera |
 | `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `RESTRINGIR`, `QUITAR`, `HABITO`, `QUITAR_HABITO`, `REGLA`, `ESTADO` (totales y ciclos); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
-| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 3: `meta`, `observada`, `sesion_abierta`, `intervalo`, `restringida`, `habito`, `regla`, `ciclo`, `transicion`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
+| `LimitesDb` | `limites.db` (SQLite, WAL). Versión 4: `meta`, `observada`, `sesion_abierta`, `intervalo`, `restringida`, `habito`, `regla`, `ciclo` (con `progreso` y `cumplidas` de los hábitos), `transicion`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |
 | `ContadorLimites` | Contador y ciclos: `queryEvents(cursor, ahora)` → `ReconstructorSesiones` → `MotorCiclos` → una transacción solo si algo cambia. Estado en memoria (la base se relee solo al arrancar, tras un cambio de configuración o un fallo); cadencia de `engine.Cadencia` (5 s con una app contada delante, 15 s en reposo, nada con la pantalla apagada salvo cerrar la sesión o desbloquear a su hora); la base se cierra tras 60 s sin uso. Latido cada 15 s; pulso del reloj al escribir, al apagar pantalla o tablet y cada 5 min con un ciclo bloqueado; avisos simulados. Solo con `Funciones.LIMITES`; fallos capturados | `limites` |
 | `ControlLimites` | Configuración deseada validada (`engine.Configuracion`) y estado para `Rescate` y `LimitesActivity` | quien llame (fuera del principal) |
 | `LimitesActivity` | Pantalla técnica de solo lectura (fase 3) | principal + hilo |
 | `engine.Intervalo` | `[inicio, fin)` con `recortar` y `solape` | — |
 | `engine.EventoUso`, `Cursor`, `ReconstructorSesiones`, `Lote` | Eventos con tipos propios, cursor con borde y reconstrucción de sesiones por paquete (BUSINESS_RULES §5) | — |
-| `engine.MotorCiclos`, `Ciclo`, `ConfigRestringida`, `Transicion`, `Reloj`, `Configuracion` | Ciclos por app (BUSINESS_RULES §2, §4, §6), reloj de la espera y validación de cambios | — |
+| `engine.MotorCiclos`, `Ciclo`, `ConfigRestringida`, `Transicion`, `Reloj`, `Configuracion`, `Cadencia` | Ciclos por app y hábitos (BUSINESS_RULES §2–§4, §6): bloqueo, progreso de los hábitos durante el bloqueo, desbloqueo por espera o por reglas cumplidas, reloj de la espera y validación de cambios | — |
 
 ## 3. Datos
 

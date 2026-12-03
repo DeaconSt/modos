@@ -1,5 +1,10 @@
 package com.gordillo.modos.engine;
 
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
 /**
  * Ciclo en curso de una app restringida (BUSINESS_RULES §2). Solo lo modifica MotorCiclos; los campos son publicos
  * para guardarlo y cargarlo tal cual.
@@ -28,6 +33,10 @@ public final class Ciclo {
     public long esperaBase;
     /** Configuracion congelada para este ciclo. */
     public ConfigRestringida config;
+    /** Progreso confirmado de cada habito durante el bloqueo (habito -> ms). Vacio fuera del bloqueo. */
+    public final Map<String, Long> progreso = new TreeMap<>();
+    /** Reglas cuyo cumplimiento ya se anuncio en este bloqueo (tambien las cumplidas con una sesion abierta). */
+    public final Set<String> cumplidas = new TreeSet<>();
 
     public Ciclo(String paquete, int numero, long inicio, ConfigRestringida config) {
         this.paquete = paquete;
@@ -43,6 +52,35 @@ public final class Ciclo {
     }
 
     public long esperaRestante(Reloj ahora) { return Math.max(0, config.esperaMs - esperaTranscurrida(ahora)); }
+
+    /** Progreso confirmado de un habito en este bloqueo (ms). */
+    public long progreso(String habito) { Long p = progreso.get(habito); return p == null ? 0 : p; }
+
+    /** Progreso como texto "habito=ms" por linea, para guardarlo con el ciclo. */
+    public String progresoTexto() {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Long> e : progreso.entrySet()) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.getKey()).append('=').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    public void progresoDe(String texto) {
+        progreso.clear();
+        progreso.putAll(ConfigRestringida.reglasDe(texto));
+    }
+
+    public String cumplidasTexto() {
+        StringBuilder sb = new StringBuilder();
+        for (String h : cumplidas) { if (sb.length() > 0) sb.append('\n'); sb.append(h); }
+        return sb.toString();
+    }
+
+    public void cumplidasDe(String texto) {
+        cumplidas.clear();
+        if (texto != null && !texto.isEmpty()) for (String h : texto.split("\n")) if (!h.isEmpty()) cumplidas.add(h);
+    }
 
     @Override public String toString() {
         return paquete + "#" + numero + " " + estado + " inicio=" + inicio + " consumo=" + consumo

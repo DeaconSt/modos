@@ -94,4 +94,12 @@ Cada app tiene su propio ciclo. Nada de una app modifica el estado de otra.
 | D10 | Apps de GBox como restringidas | **Confirmada** (2026-12-02): fuera del alcance inicial (se ven como `com.gbox.android`) |
 | D11 | Aviso al quedar 2 min | **Confirmada** (2026-12-02) |
 
-D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3. D2 sigue pendiente de verificar con la prueba E5.
+| D12 | El desbloqueo por hábitos ocurre en el instante calculado en que se completa la última regla, aunque la app de hábito siga abierta (la sesión abierta puede desbloquear, como puede bloquear) | **Confirmada** (2026-12-02) |
+| D13 | Aviso al cumplirse cada regla ("falta …") y al desbloquear, indicando la causa (espera o hábitos) | **Confirmada** (2026-12-02) |
+| D14 | El hábito cuenta su tiempo en primer plano con la pantalla encendida, sin medir interacción | **Confirmada** (2026-12-02) |
+| D15 | Restringida y hábito a la vez (pantalla dividida) durante un bloqueo: el hábito cuenta | **Confirmada** (2026-12-02) |
+| D16 | Reglas cuya suma de objetivos es ≥ la espera: se aceptan, con aviso de que no adelantarán el desbloqueo | **Confirmada** (2026-12-02) |
+| D17 | El progreso es retroactivo como el consumo; tras un reinicio la sesión de hábito se cierra en el último latido | **Confirmada** (2026-12-02) |
+| D18 | El uso de la restringida tras un desbloqueo por hábitos cuenta en el ciclo nuevo | **Confirmada** (2026-12-02) |
+
+D2–D11 confirmadas por el usuario el 2026-12-02 junto con el plan de la fase 3, y D12–D18 con el plan de la fase 4. D2 sigue pendiente de verificar con la prueba E5.

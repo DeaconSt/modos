@@ -40,8 +40,8 @@ final class ControlLimites {
         synchronized (ContadorLimites.CERROJO) { try { return observarSin(c, paquetes); } finally { ContadorLimites.configCambiada(); } }
     }
 
-    static String restringir(Context c, String paquete, long limiteMs, long esperaMs) {
-        synchronized (ContadorLimites.CERROJO) { try { return restringirSin(c, paquete, limiteMs, esperaMs); } finally { ContadorLimites.configCambiada(); } }
+    static String restringir(Context c, String paquete, long limiteMs, long esperaMs, Map<String, Long> reglas) {
+        synchronized (ContadorLimites.CERROJO) { try { return restringirSin(c, paquete, limiteMs, esperaMs, reglas); } finally { ContadorLimites.configCambiada(); } }
     }
 
     static String quitar(Context c, String paquete) {
@@ -91,14 +91,15 @@ final class ControlLimites {
     }
 
     /** Alta de una app restringida o cambio de su limite y espera (se aplica en el siguiente ciclo). */
-    private static String restringirSin(Context c, String paquete, long limiteMs, long esperaMs) {
+    /** reglas: null conserva las que haya; si no, las sustituye (en un alta, el primer ciclo ya las congela). */
+    private static String restringirSin(Context c, String paquete, long limiteMs, long esperaMs, Map<String, Long> reglas) {
         if (paquete == null || paquete.isEmpty() || limiteMs <= 0 || esperaMs <= 0)
             return "RECHAZADO: hace falta paquete, limite_ms > 0 y espera_ms > 0";
         synchronized (ContadorLimites.CERROJO) {
             SQLiteDatabase db = LimitesDb.get(c).getWritableDatabase();
             Map<String, ConfigRestringida> actual = ContadorLimites.deseada(db, null);
             ConfigRestringida antes = actual.get(paquete);
-            ConfigRestringida nueva = new ConfigRestringida(paquete, limiteMs, esperaMs, antes == null ? null : antes.reglas);
+            ConfigRestringida nueva = new ConfigRestringida(paquete, limiteMs, esperaMs, reglas != null ? reglas : antes == null ? null : antes.reglas);
             String error = Configuracion.validarRestringida(nueva, actual, ContadorLimites.habitos(db), ciclos(db));
             if (error != null) return "RECHAZADO: " + error;
             long ahora = System.currentTimeMillis();
@@ -114,12 +115,23 @@ final class ControlLimites {
                 } else {
                     db.update("restringida", v, "paquete=?", new String[]{paquete});
                 }
+                if (reglas != null) {
+                    db.delete("regla", "restringida=?", new String[]{paquete});
+                    for (Map.Entry<String, Long> r : nueva.reglas.entrySet()) {
+                        ContentValues rv = new ContentValues();
+                        rv.put("restringida", paquete);
+                        rv.put("habito", r.getKey());
+                        rv.put("objetivo_ms", r.getValue());
+                        db.insert("regla", null, rv);
+                    }
+                }
                 asegurarCursor(db, ahora);
                 db.setTransactionSuccessful();
             } finally {
                 db.endTransaction();
             }
-            return (antes == null ? "alta " : "cambio (siguiente ciclo) ") + nueva;
+            String aviso = Configuracion.avisoReglas(nueva);
+            return (antes == null ? "alta " : "cambio (siguiente ciclo) ") + nueva + (aviso == null ? "" : "; " + aviso);
         }
     }
 
@@ -190,7 +202,9 @@ final class ControlLimites {
             } finally {
                 db.endTransaction();
             }
-            return "regla " + restringida + " / " + habito + " = " + objetivoMs + " ms (siguiente ciclo)";
+            String aviso = Configuracion.avisoReglas(antes.conReglas(reglas));
+            return "regla " + restringida + " / " + habito + " = " + objetivoMs + " ms (siguiente ciclo)"
+                    + (aviso == null ? "" : "; " + aviso);
         }
     }
 
@@ -245,7 +259,16 @@ final class ControlLimites {
             else
                 sb.append(" restante=").append(seg(MotorCiclos.restante(k, desde, ahora))).append(desde >= 0 ? " (en uso)" : "");
             if (!k.config.equals(d)) sb.append(" pendiente_siguiente_ciclo=[").append(d).append("]");
-            if (!k.config.reglas.isEmpty()) sb.append(" reglas=").append(k.config.reglas);
+            if (!k.config.reglas.isEmpty()) {
+                // Progreso confirmado por regla (solo avanza durante el bloqueo); "ok" si ya se anuncio cumplida
+                sb.append(" reglas=");
+                boolean primera = true;
+                for (Map.Entry<String, Long> e : k.config.reglas.entrySet()) {
+                    sb.append(primera ? "" : ",").append(e.getKey()).append(':').append(seg(k.progreso(e.getKey())))
+                            .append('/').append(seg(e.getValue())).append(k.cumplidas.contains(e.getKey()) ? "(cumplida)" : "");
+                    primera = false;
+                }
+            }
             r.add(sb.toString());
         }
         Set<String> habitos = ContadorLimites.habitos(db);

@@ -99,7 +99,17 @@ adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.REGL
 adb shell am start -n com.gordillo.modos/.LimitesActivity
 ```
 
-El resultado de cada cambio (o `RECHAZADO: motivo`) queda en el diagnóstico como `CONFIG`, y cada transición como `CICLO`. `LimitesActivity` es una pantalla técnica de solo lectura; la interfaz definitiva llega en la fase 6.
+El resultado de cada cambio (o `RECHAZADO: motivo`) queda en el diagnóstico como `CONFIG`, y cada transición como `CICLO`.
+
+### Hábitos y desbloqueo (3.5, fase 4)
+
+Mientras una app está bloqueada, el tiempo en sus apps de hábito suma a sus reglas. Se desbloquea al cumplirse todas las reglas o la espera, lo que llegue antes, en el instante exacto, aunque el hábito siga abierto. Cada regla avanza por separado. Un mismo rato de hábito suma a todas las apps bloqueadas que lo usan. El hábito usado antes del bloqueo no cuenta. Avisa al cumplirse cada regla (con lo que falta) y al desbloquear (por hábitos o por espera). Para dar de alta una app con sus reglas en un solo cambio, de modo que valgan desde el primer ciclo:
+
+```powershell
+adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.RESTRINGIR -e paquete com.ejemplo.app --el limite_ms 1500000 --el espera_ms 14400000 -e reglas com.ejemplo.lectura=1800000,com.ejemplo.meditacion=900000
+```
+
+`ESTADO` y `LimitesActivity` muestran el progreso de cada regla. `LimitesActivity` es una pantalla técnica de solo lectura; la interfaz definitiva llega en la fase 6.
 
 `OBSERVAR` sustituye la lista (las apps nuevas cuentan desde ese momento; las quitadas conservan su historial). Cada sesión cerrada queda en el diagnóstico como `SESION` y `ESTADO` añade, por app, el tiempo de hoy, el total, el número de sesiones y la sesión abierta. Con `limites` apagado la app se comporta igual que la 3.2.
 

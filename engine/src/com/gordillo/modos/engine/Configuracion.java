@@ -30,6 +30,18 @@ public final class Configuracion {
         return null;
     }
 
+    /**
+     * D16: si los objetivos suman tanto como la espera, las reglas no pueden adelantar el desbloqueo (los habitos se
+     * hacen de uno en uno). Se acepta, pero con este aviso; null si no hace falta.
+     */
+    public static String avisoReglas(ConfigRestringida c) {
+        if (c.reglas.isEmpty()) return null;
+        long suma = 0;
+        for (Long o : c.reglas.values()) suma += o;
+        return suma >= c.esperaMs ? "aviso: los objetivos suman " + suma + " ms >= espera " + c.esperaMs
+                + " ms; los habitos no adelantaran el desbloqueo" : null;
+    }
+
     public static String validarQuitarRestringida(String paquete, Map<String, Ciclo> ciclos) {
         return bloqueada(paquete, ciclos) ? "bloqueo activo: no se puede quitar " + paquete + " de la lista" : null;
     }

@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Control de emergencia desde el PC. En el manifiesto esta protegido por WRITE_SECURE_SETTINGS,
@@ -17,7 +19,8 @@ import java.util.List;
  *   adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.OBSERVAR -e paquetes a,b
  *       sustituye la lista de apps observadas por el contador (vacia: ninguna)
  *   adb shell am broadcast -n com.gordillo.modos/.Rescate -a com.gordillo.modos.RESTRINGIR -e paquete p --el limite_ms 60000 --el espera_ms 180000
- *       alta de una app restringida o cambio de limite y espera (se aplica en el siguiente ciclo)
+ *       alta de una app restringida o cambio de limite y espera (se aplica en el siguiente ciclo);
+ *       con -e reglas h1=ms,h2=ms sustituye tambien sus reglas (en un alta valen desde el primer ciclo)
  *   ... -a com.gordillo.modos.QUITAR -e paquete p                       (rechazado durante un bloqueo)
  *   ... -a com.gordillo.modos.HABITO -e paquete h  /  QUITAR_HABITO -e paquete h
  *   ... -a com.gordillo.modos.REGLA -e restringida p -e habito h --el objetivo_ms 1800000   (0 = quitar)
@@ -58,7 +61,23 @@ public class Rescate extends BroadcastReceiver {
             case RESTRINGIR: {
                 final String p = i.getStringExtra("paquete");
                 final long limite = i.getLongExtra("limite_ms", 0), espera = i.getLongExtra("espera_ms", 0);
-                fueraDelHiloPrincipal(c, "CONFIG", () -> Diag.log(c, "CONFIG", ControlLimites.restringir(c, p, limite, espera)));
+                // Opcional: -e reglas habito=ms,habito=ms (sustituye las reglas; en un alta valen ya en el primer ciclo)
+                final String texto = i.getStringExtra("reglas");
+                final Map<String, Long> reglas;
+                if (texto == null) reglas = null;
+                else {
+                    reglas = new LinkedHashMap<>();
+                    try {
+                        for (String r : texto.split(",")) {
+                            int k = r.lastIndexOf('=');
+                            if (k > 0) reglas.put(r.substring(0, k).trim(), Long.parseLong(r.substring(k + 1).trim()));
+                        }
+                    } catch (NumberFormatException e) {
+                        Diag.log(c, "CONFIG", "RECHAZADO: reglas mal escritas: " + texto);
+                        break;
+                    }
+                }
+                fueraDelHiloPrincipal(c, "CONFIG", () -> Diag.log(c, "CONFIG", ControlLimites.restringir(c, p, limite, espera, reglas)));
                 break;
             }
             case QUITAR: {

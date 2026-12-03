@@ -11,9 +11,9 @@ Plan aprobado por el usuario el 2026-12-02. Cada fase va en su rama `fase-N/...`
 | 1A. Estabilización | ✅ | `fase-1a/estabilizacion`, v3.1 |
 | 1B. Infraestructura | ✅ | `fase-1b/infraestructura`, v3.2 |
 | 2. Contador en modo observación | ✅ (ver [INFORME-fase2.md](INFORME-fase2.md)) | `fase-2/contador`, v3.3 |
-| 3. Ciclos por app (bloqueo simulado) | ✅ (ver [INFORME-fase3.md](INFORME-fase3.md)) | `fase-3/ciclos`, v3.4 |
-| **4. Hábitos y desbloqueo** | **Siguiente** (pendiente de aprobación) | |
-| 5. Bloqueo real | Pendiente | |
+| 3. Ciclos por app (bloqueo simulado) | ✅ (ver [INFORME-fase3.md](INFORME-fase3.md)) | `fase-3/ciclos`, v3.4 y v3.4.1 (R14) |
+| 4. Hábitos y desbloqueo | ✅ (ver [INFORME-fase4.md](INFORME-fase4.md)) | `fase-4/habitos`, v3.5 |
+| **5. Bloqueo real** | **Siguiente** (pendiente de aprobación) | |
 | 6. Interfaz definitiva | Pendiente | |
 | 7. Resistencia en EMUI (72 h) | Pendiente | |
 | 8. Cierre y entrega de la especificación para iOS | Pendiente | |

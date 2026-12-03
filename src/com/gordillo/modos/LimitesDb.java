@@ -19,10 +19,12 @@ import android.database.sqlite.SQLiteOpenHelper;
  *   ciclo                                                        ciclo en curso por app (configuracion congelada, ancla de la espera)
  *   transicion                                                   alta, baja, aviso, bloqueo y desbloqueo; solo se anaden
  *   meta: pulso_wall, pulso_elapsed, pulso_boot                  ultima lectura del reloj (espera entre arranques)
+ * Version 4 (fase 4, habitos y desbloqueo):
+ *   ciclo.progreso ("habito=ms" por linea) y ciclo.cumplidas (reglas ya anunciadas en este bloqueo)
  */
 public class LimitesDb extends SQLiteOpenHelper {
     static final String NOMBRE = "limites.db";
-    static final int VERSION = 3;
+    static final int VERSION = 4;
     private static LimitesDb instancia;
 
     private LimitesDb(Context c) { super(c.getApplicationContext(), NOMBRE, null, VERSION); }
@@ -71,6 +73,11 @@ public class LimitesDb extends SQLiteOpenHelper {
             db.execSQL("CREATE TABLE transicion (id INTEGER PRIMARY KEY AUTOINCREMENT, paquete TEXT NOT NULL,"
                     + " ciclo INTEGER NOT NULL, tipo TEXT NOT NULL, wall INTEGER NOT NULL, detalle TEXT NOT NULL,"
                     + " detectada_wall INTEGER NOT NULL)");
+        }
+        if (antes < 4) {
+            // Progreso de los habitos durante el bloqueo y reglas ya anunciadas, con el ciclo (misma transaccion)
+            db.execSQL("ALTER TABLE ciclo ADD COLUMN progreso TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE ciclo ADD COLUMN cumplidas TEXT NOT NULL DEFAULT ''");
         }
     }
 

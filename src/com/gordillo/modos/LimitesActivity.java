@@ -12,7 +12,8 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Pantalla tecnica de solo lectura del sistema de limites (fase 3): ciclos, consumo, tiempo restante, espera y
+ * Pantalla tecnica de solo lectura del sistema de limites (fases 3 y 4): ciclos, consumo, tiempo restante, espera,
+ * progreso de los habitos y
  * ultimas transiciones. La interfaz definitiva llega en la fase 6. Se abre desde los avisos o por ADB:
  *   adb shell am start -n com.gordillo.modos/.LimitesActivity
  * Lee limites.db en un hilo aparte cada 2 s; no escribe nada.

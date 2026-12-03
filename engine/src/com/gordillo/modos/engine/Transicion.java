@@ -2,7 +2,7 @@ package com.gordillo.modos.engine;
 
 /** Hecho que el motor de ciclos anuncia: se guarda en el registro y se usa para los avisos. */
 public final class Transicion {
-    public enum Tipo { ALTA, BAJA, AVISO, BLOQUEO, DESBLOQUEO }
+    public enum Tipo { ALTA, BAJA, AVISO, BLOQUEO, REGLA_CUMPLIDA, DESBLOQUEO }
 
     public final String paquete;
     public final int ciclo;

@@ -86,7 +86,7 @@ final class ContadorLimites {
 
     // ---- estado en memoria (solo en el hilo "limites", bajo CERROJO) ----
     private int versionCargada = -1;
-    private Map<String, Long> contadas, altas;
+    private Map<String, Long> observadas, contadas, altas;
     private Map<String, ConfigRestringida> deseada;
     private com.gordillo.modos.engine.Cursor cursor;
     private long latidoWall;
@@ -225,19 +225,30 @@ final class ContadorLimites {
             Collections.sort(ordenadas, new Comparator<SesionCerrada>() {
                 @Override public int compare(SesionCerrada a, SesionCerrada b) { return Long.compare(a.intervalo.inicio, b.intervalo.inicio); }
             });
-            int cerradasRestringidas = 0;
+            // Restringidas y habitos mezclados en orden de inicio: cada tramo cae en el ciclo que le toca (D18)
+            Set<String> habitosCiclos = motor.habitos(false);
+            int cerradasMotor = 0;
             for (SesionCerrada s : ordenadas)
-                if (deseada.containsKey(s.paquete)) { motor.aplicarCerrado(s.paquete, s.intervalo, reloj); cerradasRestringidas++; }
+                if (deseada.containsKey(s.paquete) || habitosCiclos.contains(s.paquete)) {
+                    motor.aplicarCerrado(s.paquete, s.intervalo, reloj);
+                    cerradasMotor++;
+                }
             for (SesionAbierta a : nuevasAbiertas)
-                if (deseada.containsKey(a.paquete) && a.pausa == ReconstructorSesiones.SIN_PAUSA)
+                if ((deseada.containsKey(a.paquete) || habitosCiclos.contains(a.paquete)) && a.pausa == ReconstructorSesiones.SIN_PAUSA)
                     motor.aplicarAbierto(a.paquete, a.inicio, a.finProvisional(ahora), reloj);
             motor.avanzar(reloj);
             List<Transicion> trans = motor.tomarTransiciones();
             boolean hayBloqueo = false;
             for (Ciclo k : motor.ciclos().values()) hayBloqueo |= k.estado == Ciclo.Estado.BLOQUEADO;
-            boolean ciclosCambian = !trans.isEmpty() || cerradasRestringidas > 0 || otroArranque;
+            boolean ciclosCambian = !trans.isEmpty() || cerradasMotor > 0 || otroArranque;
 
-            boolean delante = r.hayObservadaEnPrimerPlano();
+            // Delante cuenta una observada, una restringida o un habito de una app bloqueada; un habito fuera de
+            // bloqueo se registra pero no acelera la cadencia ni escribe latidos
+            Set<String> habitosBloqueo = motor.habitos(true);
+            boolean delante = false;
+            for (SesionAbierta a : nuevasAbiertas)
+                if (a.pausa == ReconstructorSesiones.SIN_PAUSA && (observadas.containsKey(a.paquete)
+                        || deseada.containsKey(a.paquete) || habitosBloqueo.contains(a.paquete))) delante = true;
             boolean latido = delante && ahora - latidoEscrito >= LATIDO_MS;
             boolean pulsoToca = pulso == null || otroArranque || forzarPulso || recienApagada
                     || (hayBloqueo && ahora - pulsoEscrito >= PULSO_MS);
@@ -301,6 +312,15 @@ final class ContadorLimites {
             }
             abiertas = nuevasAbiertas;
             ciclos = new ArrayList<>(motor.ciclos().values());
+            // Los habitos dependen de los ciclos. Su "desde" nunca avanza mientras sigan contados: si avanzara con el
+            // ciclo nuevo, la sesion abierta que acaba de desbloquear quedaria recortada en el registro de intervalos
+            Map<String, Long> nuevas = contadas(observadas, altas, ciclos);
+            for (Map.Entry<String, Long> n : nuevas.entrySet()) {
+                Long antes = contadas.get(n.getKey());
+                if (antes != null && antes < n.getValue() && !observadas.containsKey(n.getKey()) && !altas.containsKey(n.getKey()))
+                    n.setValue(antes);
+            }
+            contadas = nuevas;
             avisos = trans;
             siguiente = Cadencia.siguiente(pantalla, delante, ciclos, reloj);
             if (siguiente == Cadencia.SIN_CONSULTA || SystemClock.elapsedRealtime() - dbUsadaElapsed >= CERRAR_DB_MS) cerrarDb();
@@ -319,21 +339,34 @@ final class ContadorLimites {
         Map<String, Long> obs = observadas(db);
         Map<String, Long> al = new LinkedHashMap<>();
         Map<String, ConfigRestringida> des = deseada(db, al);
-        // Se cuentan las observadas y las restringidas (desde su alta)
-        Map<String, Long> cont = new LinkedHashMap<>(obs);
-        for (Map.Entry<String, Long> a : al.entrySet()) {
-            Long o = cont.get(a.getKey());
-            cont.put(a.getKey(), o == null ? a.getValue() : Math.min(o, a.getValue()));
-        }
         cursor = com.gordillo.modos.engine.Cursor.desde(metaLong(db, "cursor_ts", ahora - VENTANA_INICIAL_MS), meta(db, "cursor_borde", ""));
         latidoWall = metaLong(db, "latido_wall", ReconstructorSesiones.SIN_PAUSA);
         abiertas = abiertas(db);
         ciclos = ciclos(db);
         pulso = pulso(db);
-        contadas = cont;
+        observadas = obs;
+        contadas = contadas(obs, al, ciclos);
         altas = al;
         deseada = des;
         versionCargada = v;
+    }
+
+    /**
+     * Apps cuyas sesiones se reconstruyen, con el instante desde el que cuentan: observadas, restringidas (desde su
+     * alta) y los habitos de las reglas congeladas de cualquier ciclo (desde el inicio del ciclo mas antiguo que los
+     * usa; el motor solo los suma dentro del bloqueo). Se incluyen tambien los de ciclos aun disponibles para no
+     * perder el habito si el bloqueo y el habito llegan en el mismo lote (proceso muerto, D17).
+     */
+    static Map<String, Long> contadas(Map<String, Long> obs, Map<String, Long> altas, List<Ciclo> ciclos) {
+        Map<String, Long> cont = new LinkedHashMap<>(obs);
+        for (Map.Entry<String, Long> a : altas.entrySet()) minimo(cont, a.getKey(), a.getValue());
+        for (Ciclo k : ciclos) for (String h : k.config.reglas.keySet()) minimo(cont, h, k.inicio);
+        return cont;
+    }
+
+    private static void minimo(Map<String, Long> m, String k, long v) {
+        Long o = m.get(k);
+        m.put(k, o == null ? v : Math.min(o, v));
     }
 
     /** La base, abierta si hacia falta; anota cuando se uso. Solo bajo CERROJO. */
@@ -363,14 +396,33 @@ final class ContadorLimites {
         }
     }
 
-    // ---------- avisos (fase 3: el bloqueo es simulado) ----------
+    // ---------- avisos (el bloqueo sigue siendo simulado hasta la fase 5) ----------
 
     private void notificar(Transicion t) {
-        String titulo;
+        String titulo, texto = "Bloqueo simulado - ciclo " + t.ciclo;
         switch (t.tipo) {
             case AVISO: titulo = "Quedan 2 minutos de " + nombre(c, t.paquete); break;
             case BLOQUEO: titulo = nombre(c, t.paquete) + " se habria bloqueado"; break;
-            case DESBLOQUEO: titulo = nombre(c, t.paquete) + " vuelve a estar disponible"; break;
+            case REGLA_CUMPLIDA: {
+                // detalle: "habito=<paquete> objetivo=<ms> faltan=<habito>=<ms>,... | -"
+                String habito = campo(t.detalle, "habito"), faltan = campo(t.detalle, "faltan");
+                titulo = nombre(c, habito) + " cumplido para " + nombre(c, t.paquete);
+                if (faltan != null && !faltan.equals("-")) {
+                    StringBuilder sb = new StringBuilder("Falta: ");
+                    for (String f : faltan.split(",")) {
+                        int i = f.lastIndexOf('=');
+                        if (i <= 0) continue;
+                        if (sb.length() > 7) sb.append(", ");
+                        sb.append(nombre(c, f.substring(0, i))).append(' ').append(minutos(Long.parseLong(f.substring(i + 1))));
+                    }
+                    texto = sb.toString();
+                } else texto = "Reglas cumplidas";
+                break;
+            }
+            case DESBLOQUEO:
+                titulo = nombre(c, t.paquete) + " vuelve a estar disponible";
+                texto = t.detalle.contains("habitos") ? "Habitos cumplidos" : "Espera cumplida";
+                break;
             default: return;
         }
         try {
@@ -379,12 +431,22 @@ final class ContadorLimites {
             PendingIntent pi = PendingIntent.getActivity(c, 0, new Intent(c, LimitesActivity.class), PendingIntent.FLAG_IMMUTABLE);
             Notification n = new Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_game)
                     .setContentTitle(titulo)
-                    .setContentText("Bloqueo simulado (fase 3) - ciclo " + t.ciclo)
+                    .setContentText(texto)
                     .setContentIntent(pi).setAutoCancel(true).build();
             nm.notify(1000 + (t.paquete.hashCode() & 0xFFFF), n);
         } catch (Exception ex) {
             Diag.error(c, "LIMITES", "no se pudo notificar " + t, ex);
         }
+    }
+
+    /** Valor de "clave=valor" en un detalle separado por espacios, o null. */
+    static String campo(String detalle, String clave) {
+        for (String p : detalle.split(" ")) if (p.startsWith(clave + "=")) return p.substring(clave.length() + 1);
+        return null;
+    }
+
+    static String minutos(long ms) {
+        return ms >= 60000 ? String.format(Locale.US, "%d min", (ms + 59999) / 60000) : String.format(Locale.US, "%d s", (ms + 999) / 1000);
     }
 
     static String nombre(Context c, String paquete) {
@@ -433,7 +495,8 @@ final class ContadorLimites {
     static List<Ciclo> ciclos(SQLiteDatabase db) {
         List<Ciclo> l = new ArrayList<>();
         try (Cursor k = db.rawQuery("SELECT paquete, numero, estado, inicio_wall, consumo_ms, avisado, bloqueado_wall,"
-                + " ancla_wall, ancla_elapsed, ancla_boot, espera_base_ms, limite_ms, espera_ms, reglas FROM ciclo", null)) {
+                + " ancla_wall, ancla_elapsed, ancla_boot, espera_base_ms, limite_ms, espera_ms, reglas, progreso, cumplidas"
+                + " FROM ciclo", null)) {
             while (k.moveToNext()) {
                 ConfigRestringida cfg = new ConfigRestringida(k.getString(0), k.getLong(11), k.getLong(12),
                         ConfigRestringida.reglasDe(k.getString(13)));
@@ -444,6 +507,8 @@ final class ContadorLimites {
                 ci.bloqueadoEn = k.isNull(6) ? Ciclo.NUNCA : k.getLong(6);
                 if (!k.isNull(7)) ci.ancla = new Reloj(k.getLong(7), k.getLong(8), k.getInt(9));
                 ci.esperaBase = k.getLong(10);
+                ci.progresoDe(k.getString(14));
+                ci.cumplidasDe(k.getString(15));
                 l.add(ci);
             }
         }
@@ -470,6 +535,8 @@ final class ContadorLimites {
             v.put("limite_ms", k.config.limiteMs);
             v.put("espera_ms", k.config.esperaMs);
             v.put("reglas", k.config.reglasTexto());
+            v.put("progreso", k.progresoTexto());
+            v.put("cumplidas", k.cumplidasTexto());
             db.insert("ciclo", null, v);
         }
     }

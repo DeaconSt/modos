@@ -6,7 +6,9 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Ciclos por app restringida (BUSINESS_RULES §2, §4, §6). Puro y determinista: recibe intervalos de uso,
@@ -15,8 +17,10 @@ import java.util.TreeMap;
  *  - DISPONIBLE: cada intervalo en primer plano (recortado al inicio del ciclo) suma al consumo.
  *  - Al alcanzar el limite: BLOQUEADO en el instante CALCULADO (inicio del tramo + lo que faltaba), no en el de
  *    deteccion; el uso por encima del limite no pasa al ciclo siguiente.
- *  - Desbloqueo al cumplirse la espera (los habitos llegan en la fase 4). Ciclo nuevo: consumo 0 y se congela la
- *    configuracion deseada en ese momento (D4: todo cambio se aplica en el ciclo siguiente).
+ *  - Desbloqueo al cumplirse la espera o todas las reglas de habitos (§3, D12), lo que ocurra antes. Ciclo nuevo:
+ *    consumo y progreso a 0 y se congela la configuracion deseada en ese momento (D4).
+ *  - El habito solo progresa dentro de [bloqueo, fin de la espera); un tramo suma a todas las apps bloqueadas
+ *    cuyas reglas lo usan, y cada regla progresa por separado.
  *  - La espera se mide con el reloj monotonico dentro de un arranque y con el de pared entre arranques (D3).
  *  - Aviso (D11) cuando quedan AVISO_MS (o la mitad del limite si es menor).
  *
@@ -76,12 +80,29 @@ public final class MotorCiclos {
         }
     }
 
-    /** Intervalo cerrado en primer plano: confirma consumo. */
-    public void aplicarCerrado(String paquete, Intervalo i, Reloj ahora) { consumir(paquete, i, ahora, true); }
+    /**
+     * Intervalo cerrado en primer plano de cualquier app: confirma consumo (restringida) o progreso (habito).
+     * Hay que pasarlos en orden de inicio, mezclando restringidas y habitos, para que cada uno caiga en el ciclo
+     * que le toca (antes del bloqueo, durante, o despues del desbloqueo).
+     */
+    public void aplicarCerrado(String paquete, Intervalo i, Reloj ahora) {
+        consumir(paquete, i, ahora, true);
+        habito(paquete, i, true, ahora);
+    }
 
-    /** Sesion aun abierta [inicio, fin): solo puede dar el aviso o el bloqueo; no confirma consumo. */
+    /** Sesion aun abierta [inicio, fin): solo puede dar aviso, bloqueo, regla cumplida o desbloqueo; no confirma nada. */
     public void aplicarAbierto(String paquete, long inicio, long fin, Reloj ahora) {
-        consumir(paquete, new Intervalo(inicio, Math.max(inicio, fin)), ahora, false);
+        Intervalo i = new Intervalo(inicio, Math.max(inicio, fin));
+        consumir(paquete, i, ahora, false);
+        habito(paquete, i, false, ahora);
+    }
+
+    /** Apps de habito que usan las reglas congeladas de los ciclos (solo las de ciclos bloqueados si soloBloqueados). */
+    public Set<String> habitos(boolean soloBloqueados) {
+        Set<String> s = new TreeSet<>();
+        for (Ciclo c : ciclos.values())
+            if (!soloBloqueados || c.estado == Ciclo.Estado.BLOQUEADO) s.addAll(c.config.reglas.keySet());
+        return s;
     }
 
     /** Desbloquea los ciclos cuya espera ya se cumplio. */
@@ -161,8 +182,51 @@ public final class MotorCiclos {
     private boolean desbloquearSiToca(Ciclo c, Reloj ahora) {
         long t = c.esperaTranscurrida(ahora);
         if (t < c.config.esperaMs) return false;
-        long u = Math.max(c.bloqueadoEn, ahora.wall - (t - c.config.esperaMs));
-        transicion(c, Transicion.Tipo.DESBLOQUEO, u, "causa=espera");
+        desbloquear(c, Math.max(c.bloqueadoEn, ahora.wall - (t - c.config.esperaMs)), "causa=espera");
+        return true;
+    }
+
+    /** Instante (wall) en que se cumple o se cumplio la espera de un ciclo bloqueado, visto desde ahora. */
+    private static long finEspera(Ciclo c, Reloj ahora) {
+        return ahora.wall + (c.config.esperaMs - c.esperaTranscurrida(ahora));
+    }
+
+    /**
+     * Tramo de una app de habito (BUSINESS_RULES §3): suma a la regla de cada app bloqueada que lo usa, solo
+     * dentro de [bloqueadoEn, fin de la espera). Si con el se cumplen todas las reglas, desbloquea en el instante
+     * calculado (D12). Una sesion abierta (confirmar=false) no suma progreso, pero puede anunciar la regla y
+     * desbloquear.
+     */
+    private void habito(String h, Intervalo i, boolean confirmar, Reloj ahora) {
+        for (Ciclo c : ciclos.values()) {
+            if (c.estado != Ciclo.Estado.BLOQUEADO) continue;
+            Long objetivo = c.config.reglas.get(h);
+            if (objetivo == null) continue;
+            Intervalo parte = i.recortar(c.bloqueadoEn, finEspera(c, ahora));
+            if (parte == null) continue;
+            long antes = c.progreso(h), total = antes + parte.duracion();
+            if (confirmar) c.progreso.put(h, Math.min(total, objetivo));
+            if (total < objetivo) continue;
+            long cumpleEn = parte.inicio + Math.max(0, objetivo - antes);
+            if (c.cumplidas.add(h)) {
+                StringBuilder faltan = new StringBuilder();
+                for (Map.Entry<String, Long> r : c.config.reglas.entrySet())
+                    if (!r.getKey().equals(h) && c.progreso(r.getKey()) < r.getValue())
+                        faltan.append(faltan.length() == 0 ? "" : ",").append(r.getKey()).append('=')
+                                .append(r.getValue() - c.progreso(r.getKey()));
+                transicion(c, Transicion.Tipo.REGLA_CUMPLIDA, cumpleEn, "habito=" + h + " objetivo=" + objetivo
+                        + " faltan=" + (faltan.length() == 0 ? "-" : faltan));
+            }
+            boolean todas = true;
+            for (Map.Entry<String, Long> r : c.config.reglas.entrySet())
+                if (!r.getKey().equals(h) && c.progreso(r.getKey()) < r.getValue()) todas = false;
+            if (todas) desbloquear(c, cumpleEn, "causa=habitos");
+        }
+    }
+
+    /** Fin del bloqueo en u: ciclo nuevo con la configuracion deseada en ese momento (D4). */
+    private void desbloquear(Ciclo c, long u, String causa) {
+        transicion(c, Transicion.Tipo.DESBLOQUEO, u, causa);
         ConfigRestringida nueva = deseada.get(c.paquete);
         c.numero++;
         c.estado = Ciclo.Estado.DISPONIBLE;
@@ -172,8 +236,9 @@ public final class MotorCiclos {
         c.bloqueadoEn = Ciclo.NUNCA;
         c.ancla = null;
         c.esperaBase = 0;
+        c.progreso.clear();
+        c.cumplidas.clear();
         if (nueva != null) c.config = nueva;
-        return true;
     }
 
     private void transicion(Ciclo c, Transicion.Tipo t, long wall, String detalle) {
