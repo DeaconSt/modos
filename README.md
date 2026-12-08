@@ -10,6 +10,14 @@ App Android para la HUAWEI MatePad T (Android 10, sin servicios de Google) que c
 
 Extras: botón en el panel de notificaciones, modo juego automático al abrir un juego de tu lista, aviso al llegar al límite de carga y panel de batería con salud estimada.
 
+## Capturas
+
+Tomadas en la MatePad T10s (EMUI 10.1) durante el uso real de la fase 7.
+
+| Inicio | Modos y límites | Pantalla «Límites» |
+|---|---|---|
+| ![Pantalla de inicio con el estado de la batería](docs/capturas/inicio.png) | ![Modos y tarjeta de límites de uso](docs/capturas/modos-y-limites.png) | ![Límites de uso: interruptores y app restringida con sus hábitos](docs/capturas/limites.png) |
+
 ## Sobre el desarrollo
 
 Además de los modos, Modos incluye **límites de uso por app**. Cada app restringida tiene un tiempo máximo por ciclo y una espera. Se puede desbloquear antes cumpliendo objetivos en apps de hábitos, como lectura o meditación. El bloqueo es real: un servicio de accesibilidad saca la app y muestra una pantalla propia.
