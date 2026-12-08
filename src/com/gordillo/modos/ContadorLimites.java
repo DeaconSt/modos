@@ -167,12 +167,51 @@ final class ContadorLimites {
         hh.postDelayed(tick, ms);
     }
 
+    // ---- salud (fase 7, D41): se escriben en el hilo "limites" y solo se leen desde Salud ----
+    private static long sPasos, sFallos, sMaxMs, sUltimoWall = -1, sCursorTs = -1, sLatidoWall = -1;
+    private static int sBloqueados = -1;
+
+    /** Resumen para la linea SALUD desde la anterior; reinicia los contadores de pasos. */
+    static synchronized String tomarSalud() {
+        if (actual == null) return "contador=parado";
+        long w = System.currentTimeMillis();
+        String r = "pasos=" + sPasos + " fallos=" + sFallos + " max_ms=" + sMaxMs
+                + " ult_paso_s=" + edad(w, sUltimoWall) + " cursor_s=" + edad(w, sCursorTs)
+                + " latido_s=" + edad(w, sLatidoWall) + " bloqueados=" + sBloqueados;
+        sPasos = 0; sFallos = 0; sMaxMs = 0;
+        return r;
+    }
+
+    private static long edad(long w, long ts) { return ts > 0 ? (w - ts) / 1000 : -1; }
+
+    private static synchronized void anotarPaso(long ms, boolean fallo, long cursorTs, long latido, int bloqueados) {
+        sPasos++;
+        if (fallo) sFallos++;
+        if (ms > sMaxMs) sMaxMs = ms;
+        sUltimoWall = System.currentTimeMillis();
+        sCursorTs = cursorTs;
+        sLatidoWall = latido;
+        sBloqueados = bloqueados;
+    }
+
+    /** En el hilo "limites", tras cada paso. Nunca lanza. */
+    private void anotarSalud(long t0, boolean fallo) {
+        try {
+            int b = -1;
+            if (ciclos != null) { b = 0; for (Ciclo k : ciclos) if (k.estado == Ciclo.Estado.BLOQUEADO) b++; }
+            anotarPaso(SystemClock.uptimeMillis() - t0, fallo, cursor != null ? cursor.ts() : -1, latidoWall, b);
+        } catch (Throwable ignored) {}
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             long siguiente = Cadencia.REPOSO_MS;
+            long t0 = SystemClock.uptimeMillis();
+            boolean fallo = false;
             try {
                 siguiente = paso();
             } catch (Throwable t) {
+                fallo = true;
                 versionCargada = -1;   // la memoria puede ir por delante de la base: se recarga
                 // Una excepcion no capturada mataria el proceso y con el los modos: se registra y se sigue
                 String m = String.valueOf(t);
@@ -183,6 +222,7 @@ final class ContadorLimites {
                     Diag.error(c, "LIMITES", "fallo en el contador", t);
                 }
             } finally {
+                anotarSalud(t0, fallo);
                 Handler hh = h;
                 if (activo && hh != null) {
                     hh.removeCallbacks(this);

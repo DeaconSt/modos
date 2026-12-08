@@ -1,6 +1,6 @@
 # Brief para continuar: Modos, después de la fase 6
 
-Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [INFORME-fase6.md](INFORME-fase6.md), [INFORME-fase5.md](INFORME-fase5.md), [INFORME-fase4.md](INFORME-fase4.md) e [INFORME-fase3.md](INFORME-fase3.md). INFORME-fase0.md (PoC-2) e INFORME-fase2.md son opcionales. Luego revisa el código de `src/`, `engine/` y `build.ps1`.
+Lee este archivo primero y después, en este orden: [REQUIREMENTS.md](REQUIREMENTS.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [INFORME-fase7.md](INFORME-fase7.md), [INFORME-fase6.md](INFORME-fase6.md), [INFORME-fase5.md](INFORME-fase5.md), [INFORME-fase4.md](INFORME-fase4.md) e [INFORME-fase3.md](INFORME-fase3.md). INFORME-fase0.md (PoC-2) e INFORME-fase2.md son opcionales. Luego revisa el código de `src/`, `engine/` y `build.ps1`.
 
 ## Contexto en tres líneas
 
@@ -16,7 +16,7 @@ Modos es una app Android propia (Java, sin Gradle ni dependencias) para una HUAW
 | 4. Hábitos y desbloqueo | ✅ | `fase-4/habitos`, 3.5 |
 | 5. Bloqueo real | ✅ | `fase-5/bloqueo`, 3.6.2 (`versionCode` 12) |
 | 6. Interfaz definitiva | ✅ | **`fase-6/interfaz`**, 3.7 (`versionCode` 13) |
-| **7. Resistencia en EMUI (72 h)** | **Siguiente: detallar y pedir aprobación** | saldrá como `fase-7/...` desde `fase-6/interfaz` |
+| 7. Resistencia en EMUI (72 h) | ✅ (ver [INFORME-fase7.md](INFORME-fase7.md)): 117 h sin muertes ni errores y 0 s contados de más. Queda pendiente P7-1, fugas del bloqueo de 1 a 3,7 s | **`fase-7/resistencia`** (desde `fase-6/interfaz`), 3.7.1 (`versionCode` 14) |
 
 - **En la tablet:** la 3.7 instalada, con `limites` activo, `bloqueo` apagado, TikTok observado y sin apps restringidas ni hábitos. `limites.db` está en la versión 4. La accesibilidad de Modos solo está activa con `bloqueo` encendido.
 - **Repositorio:** privado, `DeaconSt/modos-tablet` en GitHub (`origin`). Cada rama sale de la anterior. Nada está fusionado con `main`. `fase-5/bloqueo` y `fase-6/interfaz` no están subidas salvo que el usuario lo pida.

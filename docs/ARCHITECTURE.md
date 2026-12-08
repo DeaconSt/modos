@@ -1,6 +1,6 @@
 # Arquitectura de Modos (Android)
 
-Estado: v3.7 (fase 6 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
+Estado: v3.7.1 (fase 7 cerrada). Java 8, sin Gradle ni dependencias; se compila con [build.ps1](../build.ps1) (`aapt2` → `javac` → `d8` → `apksigner`).
 
 ## 1. Estructura
 
@@ -27,6 +27,7 @@ docs/                        esta documentación
 | `MainActivity` / `ConfigActivity` / `Ui` | Interfaz (vistas creadas por código). `MainActivity` añade `TarjetaLimites` (D31) debajo de los modos, sin tocar su lógica | principal (+ hilos para aplicar) |
 | `BootReceiver` | `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` → arranca el servicio | principal |
 | `Diag` | Registro diario en `/sdcard/Android/data/com.gordillo.modos/files/diag/modos-AAAAMMDD.tsv` (14 días). Nunca lanza | cualquiera |
+| `Salud` | Línea `SALUD` del diagnóstico (fase 7, D41): proceso, CPU, PSS, batería, pantalla, interruptores, Guardian y resumen del contador (`ContadorLimites.tomarSalud`). La escribe `MonitorService` al crearse, cada 15 min y al encender o apagar la pantalla. Solo registra; nunca lanza | `monitor` |
 | `Funciones` | Interruptores `limites` y `bloqueo` (preferencias `funciones`), apagados por defecto; `bloqueo` solo con `limites` y apagar `limites` apaga `bloqueo` (D24) | cualquiera |
 | `Rescate` | Receptor protegido por `WRITE_SECURE_SETTINGS` (solo shell de ADB): `RESCATE`, `FUNCION`, `OBSERVAR`, `RESTRINGIR`, `QUITAR`, `HABITO`, `QUITAR_HABITO`, `REGLA`, `ESTADO` (totales y ciclos); la base se toca fuera del hilo principal (`goAsync`) | principal + hilo |
 | `LimitesDb` | `limites.db` (SQLite, WAL). Versión 4: `meta`, `observada`, `sesion_abierta`, `intervalo`, `restringida`, `habito`, `regla`, `ciclo` (con `progreso` y `cumplidas` de los hábitos), `transicion`. Migraciones en `onUpgrade`; `onDowngrade` lanza para no borrar datos | quien llame |

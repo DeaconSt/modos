@@ -91,6 +91,19 @@ public class MonitorService extends Service {
         }
     };
 
+    /** Linea SALUD cada 15 min en el hilo de trabajo (fase 7, D41). Solo registra. */
+    private final Runnable salud = new Runnable() {
+        @Override public void run() {
+            Salud.log(MonitorService.this, "periodo");
+            trabajo.postDelayed(this, Salud.CADA_MS);
+        }
+    };
+    private final BroadcastReceiver pantallaSalud = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            Salud.log(c, Intent.ACTION_SCREEN_ON.equals(i.getAction()) ? "pantalla_on" : "pantalla_off");
+        }
+    };
+
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -107,6 +120,13 @@ public class MonitorService extends Service {
         trabajo.post(() -> Diag.log(this, "SERVICIO", "onCreate version=" + BuildInfo.version(this) + " modo="
                 + Modes.actual(this) + " " + Funciones.estado(this) + " db_version=" + LimitesDb.version(this)));
         trabajo.post(tick);
+        try {
+            trabajo.post(() -> Salud.log(this, "inicio"));
+            trabajo.postDelayed(salud, Salud.CADA_MS);
+            IntentFilter fp = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            fp.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(pantallaSalud, fp, null, trabajo);
+        } catch (Exception e) { Diag.error(this, "SALUD", "no se pudo preparar", e); }
         try {
             contador = new ContadorLimites(this);
             bloqueo = new ControlBloqueo(this);
@@ -300,6 +320,7 @@ public class MonitorService extends Service {
             if (bloqueo != null) bloqueo.parar();
         } catch (Exception ignored) {}
         try { unregisterReceiver(bateria); } catch (Exception ignored) {}
+        try { unregisterReceiver(pantallaSalud); } catch (Exception ignored) {}
         if (overlay != null) try { getSystemService(WindowManager.class).removeView(overlay); } catch (Exception ignored) {}
         super.onDestroy();
     }

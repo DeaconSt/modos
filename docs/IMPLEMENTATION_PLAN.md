@@ -15,7 +15,7 @@ Plan aprobado por el usuario el 2026-12-02. Cada fase va en su rama `fase-N/...`
 | 4. Hábitos y desbloqueo | ✅ (ver [INFORME-fase4.md](INFORME-fase4.md)) | `fase-4/habitos`, v3.5 |
 | 5. Bloqueo real | ✅ (ver [INFORME-fase5.md](INFORME-fase5.md)) | `fase-5/bloqueo`, v3.6.2 |
 | 6. Interfaz definitiva | ✅ (ver [INFORME-fase6.md](INFORME-fase6.md)) | `fase-6/interfaz`, v3.7 |
-| **7. Resistencia en EMUI (72 h)** | **Siguiente** (pendiente de aprobación) | |
+| 7. Resistencia en EMUI (72 h) | ✅ (ver [INFORME-fase7.md](INFORME-fase7.md)); P7-1 pendiente | `fase-7/resistencia`, v3.7.1 |
 | 8. Cierre y entrega de la especificación para iOS | Pendiente | |
 
 ## 2. Fase 2: contador en modo observación (detalle)
@@ -66,5 +66,8 @@ Plan aprobado por el usuario el 2026-12-02. Cada fase va en su rama `fase-N/...`
 - **4. Hábitos:** reglas por pareja, progreso solo durante el bloqueo, desbloqueo por cualquiera de las dos condiciones. Aceptación: ejemplos 3, 4 y 5.
 - **5. Bloqueo real:** `GuardianService` (accesibilidad) con `GLOBAL_ACTION_HOME` + superposición inmediata, reparación de configuración, arranque desde `onServiceConnected`, fallar cerrado (D7). Aceptación: bloqueo ≤ 1 s desde inicio, recientes, notificación, enlace y ventana flotante; rescate probado. Hecho en la 3.6: D19–D30 (BUSINESS_RULES §8), resultados en INFORME-fase5.
 - **6. Interfaz definitiva:** tarjeta de límites, ajustes, pantalla de bloqueo, notificación. Hecho en la 3.7: D31–D40 (BUSINESS_RULES §8), resultados en INFORME-fase6.
-- **7. Resistencia:** 72 h de uso real.
+- **7. Resistencia:** 72 h de uso real. Aprobada el 2026-12-03 (D41–D50): 3.7.1 con la línea `SALUD`, `pruebas/resumen-diag.ps1`, configuración real desde la app con `bloqueo` encendido, sin tocar la tablet durante el periodo salvo un `adb pull` a las 24 h. Se cerró el 2026-12-08:
+  - 117 h con un solo proceso, 0 errores y 0 s contados de más;
+  - coste en reposo despreciable;
+  - un fallo menor, P7-1: fugas de 1 a 3,7 s al reabrir la app bloqueada. Se propone corregirlo en una 3.7.2.
 - **8. Cierre:** especificación y vectores de prueba en texto para iOS.

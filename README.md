@@ -66,6 +66,20 @@ adb pull /sdcard/Android/data/com.gordillo.modos/files/diag
 
 Un archivo por día (`modos-AAAAMMDD.tsv`, se guardan 14 días): arranques del servicio, cambios de modo, modo juego automático, cierre de GBox y errores.
 
+Desde la 3.7.1 (fase 7) hay además una línea `SALUD` al arrancar el servicio, cada 15 min y al encender o apagar la pantalla: pid, tiempo de vida y CPU del proceso, PSS (como mucho una vez por hora), batería, pantalla, interruptores, Guardian, accesibilidad, acceso a uso, rotación automática y el resumen del contador (pasos, fallos, paso más lento, antigüedad del cursor y del latido, apps bloqueadas). Solo registra.
+
+Resumen de un periodo (diagnóstico y sonda, sin dependencias):
+
+```powershell
+.\pruebas\resumen-diag.ps1 -Modos diag\modos -Sonda diag\sonda -Desde "2026-12-04 10:00" -Hasta "2026-12-07 10:00" -Salida pruebas\resultados\fase7-resumen.md
+```
+
+La sonda (`com.gordillo.modos.sonda`) es la app de referencia independiente con la que se contrasta el contador. Registra los eventos de uso, las ventanas por accesibilidad, `VIVO` y las marcas por ADB, y se compila con su propio script. El código y las instrucciones están en [poc/sonda/LEEME.md](poc/sonda/LEEME.md). Sus registros se copian así:
+
+```powershell
+adb pull /sdcard/Android/data/com.gordillo.modos.sonda/files/diag
+```
+
 ## Funciones nuevas y rescate por ADB
 
 Los límites de uso y el bloqueo nacen apagados (preferencias `funciones`) y sus datos van en `limites.db`, aparte de los modos. Desde el PC:
