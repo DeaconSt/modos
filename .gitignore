@@ -1,3 +1,4 @@
 build/
 Modos.apk
 *.idsig
+debug.keystore

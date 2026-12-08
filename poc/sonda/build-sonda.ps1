@@ -6,6 +6,10 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $bt  = "$env:LOCALAPPDATA\Android\Sdk\build-tools\34.0.0"
 $jar = "$env:LOCALAPPDATA\Android\Sdk\platforms\android-29\android.jar"
 $ks  = Join-Path $PSScriptRoot '..\..\debug.keystore'
+# La clave no esta en git: si falta, se crea (la misma que usa build.ps1 para Modos)
+if (-not (Test-Path $ks)) {
+  keytool -genkeypair -keystore $ks -storepass android -keypass android -alias modos -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Modos"
+}
 
 Remove-Item build -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force build\classes, build\dex | Out-Null

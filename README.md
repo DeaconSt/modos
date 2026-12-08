@@ -10,9 +10,21 @@ App Android para la HUAWEI MatePad T (Android 10, sin servicios de Google) que c
 
 Extras: botón en el panel de notificaciones, modo juego automático al abrir un juego de tu lista, aviso al llegar al límite de carga y panel de batería con salud estimada.
 
+## Sobre el desarrollo
+
+Además de los modos, Modos incluye **límites de uso por app**. Cada app restringida tiene un tiempo máximo por ciclo y una espera. Se puede desbloquear antes cumpliendo objetivos en apps de hábitos, como lectura o meditación. El bloqueo es real: un servicio de accesibilidad saca la app y muestra una pantalla propia.
+
+Puntos técnicos:
+
+- **Android nativo en Java 8, sin Gradle ni dependencias.** Se compila con un script de PowerShell sobre las herramientas del SDK: `aapt2`, `javac`, `d8` y `apksigner`.
+- **Motor en Java puro (`engine/`).** Contiene los ciclos, las reglas y el contador, y compila sin `android.jar`. Tiene 84 pruebas que se ejecutan en el PC en cada compilación.
+- **Medido contra una referencia independiente.** La [sonda](poc/sonda/LEEME.md) es una app aparte que registra los eventos de uso y las ventanas. El script [`pruebas/resumen-diag.ps1`](pruebas/resumen-diag.ps1) reconstruye las sesiones con su propio algoritmo y las compara con lo que contó Modos.
+- **Desarrollo por fases con decisiones documentadas.** Cada fase tiene su rama (`poc/fase0`, `fase-1a/…` … `fase-7/resistencia`) y su informe en [docs/](docs/): requisitos, reglas de negocio (D1–D50), arquitectura y resultados en la tablet.
+- **Prueba de resistencia de 72 h con uso real en EMUI** ([INFORME-fase7](docs/INFORME-fase7.md)). El proceso aguantó 117 h sin morir, con 0 s contados de más frente a la sonda y un coste en reposo despreciable.
+
 ## Compilar
 
-Requisitos en Windows: JDK 17 y Android SDK (`build-tools;34.0.0`, `platforms;android-29`). No usa Gradle.
+Requisitos en Windows: JDK 17 y Android SDK (`build-tools;34.0.0`, `platforms;android-29`). No usa Gradle. La clave de firma (`debug.keystore`) no está en el repositorio: la primera compilación crea una nueva. Una APK firmada con otra clave no se instala encima de una versión ya instalada; hay que desinstalar primero.
 
 ```powershell
 .\build.ps1             # genera Modos.apk
